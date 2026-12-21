@@ -373,12 +373,8 @@ struct OverviewContentView: View {
                 subtitle: "Last \(model.monitorSettings.historyWindowText.lowercased())",
                 height: mode.isWide ? 120 : 100
             )
-            TopWorkloadsSection(
-                model: model,
-                mode: mode,
-                palette: palette,
-                showAll: { model.section = .workloads }
-            )
+            // Running applications chiếm trọn chiều cao còn lại để theo dõi
+            // trạng thái từng app; chi tiết workload xem ở tab Workloads.
             AppListSection(model: model, mode: mode, palette: palette)
         }
         .padding(.horizontal, mode.isWide ? 28 : 20)

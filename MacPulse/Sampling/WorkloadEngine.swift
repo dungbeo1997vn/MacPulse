@@ -18,6 +18,9 @@ actor WorkloadEngine {
     private let nanosecondsPerTick: Double?
     private var generation: UUID?
     private var previous: [ProcessIdentity: ProcessCPUMath.TickSample] = [:]
+    /// `ri_proc_start_abstime` đã ghi nhận theo identity để phát hiện PID reuse
+    /// mà không cần thêm một lần `proc_pidinfo` cho mỗi tiến trình.
+    private var rusageStartTicksByIdentity: [ProcessIdentity: UInt64] = [:]
 
     init() {
         var timebase = mach_timebase_info_data_t()
@@ -33,6 +36,7 @@ actor WorkloadEngine {
         if self.generation != generation {
             self.generation = generation
             previous.removeAll()
+            rusageStartTicksByIdentity.removeAll()
         }
 
         var observations = treeReader.scan()
@@ -52,6 +56,7 @@ actor WorkloadEngine {
         var includedObservations: [ProcessIdentity: ProcessObservation] = [:]
         var readings: [ProcessIdentity: ProcessProcessReadings] = [:]
         var nextPrevious: [ProcessIdentity: ProcessCPUMath.TickSample] = [:]
+        var nextStartTicks: [ProcessIdentity: UInt64] = [:]
         let clock = ContinuousClock()
 
         let identities = attributions.keys.sorted { left, right in
@@ -75,7 +80,11 @@ actor WorkloadEngine {
             case .failure(let reason):
                 // Bỏ thành viên đã thoát/đổi instance trong lúc đọc; chỉ giữ
                 // process còn sống nhưng thiếu metric (ví dụ bị từ chối quyền).
+                // Nhánh lỗi hiếm nên giữ kiểm tra BSD trực tiếp tại đây.
                 guard ProcessTreeReader.identity(pid: observation.pid) == identity else { continue }
+                if let recorded = rusageStartTicksByIdentity[identity] {
+                    nextStartTicks[identity] = recorded
+                }
                 includedAttributions[identity] = attribution
                 includedObservations[identity] = observation
                 readings[identity] = ProcessProcessReadings(
@@ -84,10 +93,21 @@ actor WorkloadEngine {
                 )
 
             case .success(let sample):
-                // Xác minh PID vẫn là cùng instance sau khi đọc rusage.
-                // Nếu không, bỏ phần không nhất quán; tick sau sẽ quét lại.
-                guard let currentIdentity = ProcessTreeReader.identity(pid: observation.pid),
-                      currentIdentity == identity else { continue }
+                // Xác minh cùng instance qua `ri_proc_start_abstime` đã ghi nhận
+                // từ rusage của các lượt trước, thay cho một lần proc_pidinfo nữa.
+                // Lượt đầu thấy identity chưa có mốc để so nên vẫn kiểm tra BSD
+                // trực tiếp (chặn PID reuse giữa scan() và đọc rusage); khi rusage
+                // không trả start ticks thì cũng kiểm tra BSD như cũ.
+                if let startTicks = sample.startTimeTicks {
+                    if let recorded = rusageStartTicksByIdentity[identity] {
+                        guard recorded == startTicks else { continue }
+                    } else {
+                        guard ProcessTreeReader.identity(pid: observation.pid) == identity else { continue }
+                    }
+                    nextStartTicks[identity] = startTicks
+                } else {
+                    guard ProcessTreeReader.identity(pid: observation.pid) == identity else { continue }
+                }
 
                 let current = ProcessCPUMath.TickSample(
                     userTicks: sample.userTicks,
@@ -130,6 +150,7 @@ actor WorkloadEngine {
         }
 
         previous = nextPrevious
+        rusageStartTicksByIdentity = nextStartTicks
         let finishedAt = Date()
         return WorkloadAggregator.build(
             attributions: includedAttributions,

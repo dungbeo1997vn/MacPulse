@@ -219,6 +219,28 @@ struct AlertEngineTests {
         #expect(output.newlyTriggered.map(\.level) == [.dashboard])
     }
 
+    @Test("Giới hạn 100 đợt gần nhất, không tăng vô hạn khi chạy lâu")
+    func eventsAreCapped() {
+        var engine = AlertEngine()
+        var settings = AlertSettings()
+        settings.cpuDashboardDurationSeconds = 10
+        settings.cpuCriticalDurationSeconds = 100_000
+        settings.cooldownSeconds = 0
+        settings.rearmDurationSeconds = 0
+
+        for cycle in 0..<105 {
+            let base = Double(cycle * 25)
+            _ = replay(
+                &engine, settings: settings,
+                samples: [(base, 95), (base + 5, 95), (base + 10, 95), (base + 15, 0)]
+            )
+        }
+
+        #expect(engine.events.count == 100)
+        #expect(engine.events.allSatisfy { !$0.isOpen })
+        #expect(engine.events.last?.triggeredAt == date(104 * 25 + 10))
+    }
+
     @Test("Contributor: CPU sắp xếp theo CPU, RAM kèm thay đổi footprint so với mẫu trước")
     func contributorsAreRecorded() {
         let workloads = snapshot([

@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct MacPulseApp: App {
     @State private var model = OverviewModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         Window("MacPulse", id: "main") {
@@ -20,6 +21,9 @@ struct MacPulseApp: App {
                 }
                 .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
                     model.setSleeping(false)
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    model.setBackgrounded(phase != .active)
                 }
                 .task(id: model.samplingGeneration) { [generation = model.samplingGeneration] in
                     await model.run(generation: generation)

@@ -42,7 +42,12 @@ struct ProcessBSDMetadata: Sendable, Equatable {
 /// Không đọc argv, environment, cwd, file của tiến trình hay dữ liệu mạng.
 struct ProcessTreeReader: Sendable {
     func scan() -> [ProcessObservation] {
-        allPIDs().compactMap { readObservation(pid: $0) }
+        let currentUID = getuid()
+        // Tái sử dụng một buffer 4 KB cho toàn bộ lượt quét thay vì cấp phát mỗi PID.
+        var pathBuffer = [CChar](repeating: 0, count: 4 * 1024)
+        return allPIDs().compactMap {
+            readObservation(pid: $0, currentUID: currentUID, pathBuffer: &pathBuffer)
+        }
     }
 
     /// Đọc lại metadata BSD của một PID để xác minh uid/cờ hệ thống/quyền.
@@ -66,11 +71,20 @@ struct ProcessTreeReader: Sendable {
         )
     }
 
-    private func readObservation(pid: Int32) -> ProcessObservation? {
+    private func readObservation(
+        pid: Int32,
+        currentUID: uid_t,
+        pathBuffer: inout [CChar]
+    ) -> ProcessObservation? {
         guard pid > 0, let info = Self.readBSDInfo(pid: pid) else { return nil }
 
         let name = Self.processName(from: info)
-        let path = Self.executablePath(pid: pid)
+        // Attribution chỉ xét tiến trình của user hiện tại và không zombie;
+        // bỏ qua proc_pidpath (syscall) cho các tiến trình còn lại.
+        let isZombie = info.pbi_status == UInt32(SZOMB)
+        let path = (info.pbi_uid == currentUID && !isZombie)
+            ? Self.executablePath(pid: pid, buffer: &pathBuffer)
+            : nil
         let executableName = path.flatMap(Self.lastPathComponent)
 
         return ProcessObservation(
@@ -81,7 +95,7 @@ struct ProcessTreeReader: Sendable {
             executablePath: path,
             executableName: executableName,
             uid: info.pbi_uid,
-            isZombie: info.pbi_status == UInt32(SZOMB),
+            isZombie: isZombie,
             flags: info.pbi_flags
         )
     }
@@ -112,8 +126,7 @@ struct ProcessTreeReader: Sendable {
         return info
     }
 
-    private static func executablePath(pid: Int32) -> String? {
-        var buffer = [CChar](repeating: 0, count: 4 * 1024)
+    private static func executablePath(pid: Int32, buffer: inout [CChar]) -> String? {
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
         guard length > 0 else { return nil }
         let bytes = buffer.prefix(Int(length))

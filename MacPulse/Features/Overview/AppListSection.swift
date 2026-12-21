@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-private enum AppSort: String, CaseIterable, Identifiable {
+enum AppSort: String, CaseIterable, Identifiable {
     case footprint = "Footprint"
     case cpu = "CPU"
 
@@ -43,7 +43,7 @@ struct AppListSection: View {
     let mode: OverviewLayoutMode
     let palette: OverviewPalette
     @State private var query = ""
-    @State private var sort: AppSort = .footprint
+    @State private var sort: AppSort = .cpu
 
     private var visibleApps: [AppUsage]? {
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -158,7 +158,7 @@ struct AppListCard: View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 2) {
                 ForEach(apps) { app in
-                    let canForceQuit = model.forceQuit.eligibility(for: app).isAllowed
+                    let canForceQuit = model.forceQuitEligibleIDs.contains(app.id)
                     AppListRow(
                         app: app,
                         isSelected: model.selectedAppID == app.id,
@@ -232,6 +232,7 @@ struct AppListRow: View {
                 HStack(spacing: mode == .wide ? 11 : 9) {
                     AppIconView(
                         iconData: app.iconPNGData,
+                        cacheKey: app.bundleIdentifier ?? "pid:\(app.pid)",
                         size: mode.iconSize,
                         palette: palette
                     )
@@ -309,16 +310,35 @@ struct AppListRow: View {
     }
 }
 
+/// Cache ảnh icon đã decode để body không phải `NSImage(data:)` mỗi lần render.
+@MainActor
+private final class DecodedIconCache {
+    static let shared = DecodedIconCache()
+    private var images: [String: NSImage] = [:]
+    private let maximumEntries = 128
+
+    func image(forKey key: String, data: Data) -> NSImage? {
+        if let cached = images[key] { return cached }
+        guard let decoded = NSImage(data: data) else { return nil }
+        if images.count >= maximumEntries, let victim = images.keys.first {
+            images.removeValue(forKey: victim)
+        }
+        images[key] = decoded
+        return decoded
+    }
+}
+
 /// Icon thật của app nếu AppKit trả được và decode thành công;
 /// thiếu icon thì dùng biểu tượng chung.
 struct AppIconView: View {
     let iconData: Data?
+    let cacheKey: String
     let size: CGFloat
     let palette: OverviewPalette
 
     var body: some View {
         Group {
-            if let iconData, let image = NSImage(data: iconData) {
+            if let iconData, let image = DecodedIconCache.shared.image(forKey: cacheKey, data: iconData) {
                 Image(nsImage: image)
                     .resizable()
                     .interpolation(.high)

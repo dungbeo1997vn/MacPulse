@@ -10,7 +10,8 @@ import Foundation
 /// cache của app đã thoát được xóa ở lượt quét kế tiếp.
 @MainActor
 final class RunningApplicationCatalog {
-    private static let iconPixelSize = 96
+    // Hàng hiển thị 26–32px; render 48px là đủ nét ở retina và giảm một nửa cache/decode.
+    private static let iconPixelSize = 48
 
     private var iconCache: [String: Data] = [:]
 

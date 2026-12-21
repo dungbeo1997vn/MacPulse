@@ -1,6 +1,6 @@
 # Prompt cho OpenCode
 
-Mỗi khối bên dưới là một prompt độc lập. M1 là điểm bắt đầu. Gửi prompt kế tiếp sau khi xem kết quả và chấp nhận lượt trước. Chỉ gửi prompt kiểm chứng khi muốn OpenCode build hoặc chạy app. Design chuẩn hiện tại là Penpot page `MacPulse · UI Review`; token, bố cục và copy ở [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md).
+Mỗi khối bên dưới là một prompt độc lập. M1–M4 và M5 tối thiểu **đã được thực thi** (xem `PROGRESS.md`); các prompt M1–M5 bên dưới chỉ còn là hồ sơ bàn giao lịch sử, không gửi lại để làm từ đầu. Việc tiếp theo (M4b saved sessions, đo hiệu năng, kiểm chứng runtime) dùng prompt Kiểm chứng/Review bên dưới hoặc prompt mới theo `PLANS.md`. Chỉ gửi prompt kiểm chứng khi muốn OpenCode build hoặc chạy app. Design chuẩn hiện tại là Penpot page `MacPulse · UI Review`; token, bố cục và copy ở [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Lưu ý: Overview không còn section Top workloads ở mọi layout — mọi mô tả “top workloads trên Overview” trong các prompt lịch sử đã bị thay thế (xem `docs/DESIGN_SYSTEM.md` § Top workloads).
 
 ## M1 — Khởi tạo ứng dụng
 

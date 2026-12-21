@@ -121,18 +121,9 @@ struct AlertEngine: Sendable {
         cpuRun.append(CPUPoint(instant: input.instant, date: input.date, busy: busy))
         pruneCPURun(now: input.instant, settings: settings)
 
-        // Hồi phục: idle cao hơn ngưỡng trong thời gian rearm thì đóng đợt CPU.
-        let idle = 100 - busy
-        if idle > settings.cpuRearmIdleAbovePercent {
-            if cpuRecoverySince == nil { cpuRecoverySince = input.instant }
-            if let since = cpuRecoverySince, input.instant - since >= settings.rearmDuration {
-                closeEpisodes(kind: .cpuHigh, endedAt: input.date)
-                cpuRecoverySince = nil
-            }
-        } else {
-            cpuRecoverySince = nil
-        }
-
+        // Kích hoạt trước, đóng đợt khi hồi phục sau: nếu đóng trước, mẫu hồi
+        // phục đầu tiên có thể tạo ngay một đợt mới vì trung bình cửa sổ
+        // (vẫn chứa giai đoạn tải cao) chưa kịp hạ.
         var created: [AlertEvent] = []
         if settings.cpuDashboardEnabled,
            let averageIdle = averageIdle(over: settings.cpuDashboardDuration, now: input.instant),
@@ -153,6 +144,18 @@ struct AlertEngine: Sendable {
                 summary: "CPU busy averaged \(OverviewFormat.percent(100 - averageIdle)) (idle \(OverviewFormat.percent(averageIdle))) over \(AlertSettings.trim(settings.cpuCriticalDurationSeconds)) seconds.",
                 thresholdText: settings.cpuCriticalThresholdText
             ) { created.append(event) }
+        }
+
+        // Hồi phục: idle cao hơn ngưỡng trong thời gian rearm thì đóng đợt CPU.
+        let idle = 100 - busy
+        if idle > settings.cpuRearmIdleAbovePercent {
+            if cpuRecoverySince == nil { cpuRecoverySince = input.instant }
+            if let since = cpuRecoverySince, input.instant - since >= settings.rearmDuration {
+                closeEpisodes(kind: .cpuHigh, endedAt: input.date)
+                cpuRecoverySince = nil
+            }
+        } else {
+            cpuRecoverySince = nil
         }
         return created
     }
@@ -305,6 +308,11 @@ struct AlertEngine: Sendable {
             pressureAtTrigger: input.pressure
         )
         events.append(event)
+        // Giữ tối đa 100 đợt gần nhất để bộ nhớ không tăng vô hạn khi chạy lâu;
+        // chỉ loại đợt đã đóng, không đụng đợt đang mở.
+        while events.count > 100, let index = events.firstIndex(where: { !$0.isOpen }) {
+            events.remove(at: index)
+        }
         lastTriggerByKey[key] = input.instant
         return event
     }

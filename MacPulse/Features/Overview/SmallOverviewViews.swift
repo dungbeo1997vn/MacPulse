@@ -5,10 +5,12 @@ struct SmallOverviewView: View {
     let model: OverviewModel
     let palette: OverviewPalette
     let openFullView: () -> Void
+    @State private var forceQuitPrompt: ForceQuitPrompt?
 
     private var snapshot: OverviewSnapshot? { model.snapshot }
-    private var topWorkloads: [WorkloadUsage] {
-        WorkloadRanking.top(snapshot?.workloads, limit: 4)
+
+    private var sortedApps: [AppUsage] {
+        (snapshot?.apps ?? []).sorted(by: AppSort.cpu.ranksBefore)
     }
 
     var body: some View {
@@ -17,7 +19,7 @@ struct SmallOverviewView: View {
                 header
                 metrics
                     .padding(.top, 12)
-                topWorkloadsCard
+                appsCard
                     .padding(.top, 12)
                 if let alert = pressureAlert {
                     pressureAlertView(alert)
@@ -34,6 +36,16 @@ struct SmallOverviewView: View {
         .scrollIndicators(.hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.canvas)
+        .forceQuitAlert(prompt: $forceQuitPrompt, onConfirm: confirmForceQuit)
+    }
+
+    private func confirmForceQuit(_ target: ForceQuitTarget) {
+        Task { @MainActor in
+            let outcome = await model.forceQuit.confirm(target)
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            forceQuitPrompt = .outcome(outcome, target)
+        }
     }
 
     private var header: some View {
@@ -126,13 +138,22 @@ struct SmallOverviewView: View {
         )
     }
 
-    private var topWorkloadsCard: some View {
+    private var appsCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Top workloads")
+                Text("Running applications")
                     .font(.macPulse(size: 15, weight: .semibold))
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
+                if let count = snapshot?.apps?.count {
+                    Text("\(count)")
+                        .font(.macPulse(size: 11, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.textSecondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule(style: .continuous).fill(palette.cardMuted))
+                }
                 Spacer(minLength: 6)
                 Text("Sorted by CPU")
                     .font(.macPulse(size: 11, weight: .regular))
@@ -143,30 +164,16 @@ struct SmallOverviewView: View {
             .padding(.top, 10)
             .padding(.bottom, 6)
 
-            HStack(spacing: 6) {
-                Text("App / workload").frame(maxWidth: .infinity, alignment: .leading)
-                Text("CPU · one core").frame(width: 84, alignment: .leading)
-                Text("Footprint").frame(width: 70, alignment: .trailing)
-            }
-            .font(.macPulse(size: 11, weight: .semibold))
-            .foregroundStyle(palette.textSecondary)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 4)
-
-            if topWorkloads.isEmpty {
-                Text(snapshot?.workloads == nil ? "Building workloads…" : "No matching workloads")
+            if sortedApps.isEmpty {
+                Text(snapshot?.apps == nil ? "Scanning applications…" : "No GUI applications are running")
                     .font(.macPulse(size: 12, weight: .medium))
                     .foregroundStyle(palette.textSecondary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 14)
             } else {
                 VStack(spacing: 4) {
-                    ForEach(topWorkloads) { usage in
-                        Button(action: openFullView) {
-                            smallWorkloadRow(usage)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(usage.title), CPU \(WorkloadMetricText.cpu(usage.cpu)), footprint \(WorkloadMetricText.footprint(usage.footprint))")
+                    ForEach(sortedApps) { app in
+                        smallAppRow(app)
                     }
                 }
                 .padding(.horizontal, 10)
@@ -180,35 +187,55 @@ struct SmallOverviewView: View {
         )
     }
 
-    private func smallWorkloadRow(_ usage: WorkloadUsage) -> some View {
-        HStack(spacing: 6) {
-            HStack(spacing: 8) {
-                WorkloadGroupIcon(group: usage.id, palette: palette, size: 20)
-                Text(usage.title)
-                    .font(.macPulse(size: 13, weight: .regular))
+    @ViewBuilder
+    private func smallAppRow(_ app: AppUsage) -> some View {
+        if model.forceQuitEligibleIDs.contains(app.id) {
+            smallAppRowContent(app)
+                .contextMenu {
+                    Button("Force Quit…", role: .destructive) {
+                        forceQuitPrompt = .confirm(model.forceQuit.target(for: app))
+                    }
+                }
+                .accessibilityAction(named: Text("Force Quit…")) {
+                    forceQuitPrompt = .confirm(model.forceQuit.target(for: app))
+                }
+        } else {
+            smallAppRowContent(app)
+        }
+    }
+
+    private func smallAppRowContent(_ app: AppUsage) -> some View {
+        HStack(spacing: 8) {
+            AppIconView(
+                iconData: app.iconPNGData,
+                cacheKey: app.bundleIdentifier ?? "pid:\(app.pid)",
+                size: 24,
+                palette: palette
+            )
+            VStack(alignment: .leading, spacing: 1) {
+                Text(app.name)
+                    .font(.macPulse(size: 13, weight: .semibold))
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                Spacer(minLength: 0)
+                Text("PID \(app.pid)")
+                    .font(.macPulse(size: 10.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.textTertiary)
+                    .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(WorkloadMetricText.cpu(usage.cpu))
-                .font(.macPulse(size: 13, weight: .regular))
-                .monospacedDigit()
-                .foregroundStyle(palette.textSecondary)
-                .frame(width: 84, alignment: .leading)
-                .lineLimit(1)
-            Text(WorkloadMetricText.footprint(usage.footprint))
-                .font(.macPulse(size: 13, weight: .regular))
-                .monospacedDigit()
-                .foregroundStyle(palette.textSecondary)
-                .frame(width: 70, alignment: .trailing)
-                .lineLimit(1)
+            Spacer(minLength: 4)
+            AppCPUColumnCell(reading: app.cpu, palette: palette)
+                .frame(width: 56, alignment: .trailing)
+            AppFootprintColumnCell(reading: app.footprint, palette: palette)
+                .frame(width: 76, alignment: .trailing)
         }
         .padding(.horizontal, 8)
-        .frame(height: 38)
+        .frame(height: 42)
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(palette.cardMuted))
         .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(app.name), PID \(app.pid)")
     }
 
     private var pressureAlert: (title: String, subtitle: String, color: Color)? {
@@ -342,10 +369,12 @@ struct UltraSmallOverviewView: View {
     let model: OverviewModel
     let palette: OverviewPalette
     let openFullView: () -> Void
+    @State private var forceQuitPrompt: ForceQuitPrompt?
 
     private var snapshot: OverviewSnapshot? { model.snapshot }
-    private var topWorkload: WorkloadUsage? {
-        WorkloadRanking.top(snapshot?.workloads, limit: 1).first
+
+    private var sortedApps: [AppUsage] {
+        (snapshot?.apps ?? []).sorted(by: AppSort.cpu.ranksBefore)
     }
 
     var body: some View {
@@ -354,21 +383,27 @@ struct UltraSmallOverviewView: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 8)
 
-            Text("Top workload")
-                .font(.macPulse(size: 10, weight: .medium))
-                .foregroundStyle(palette.textSecondary)
-                .padding(.horizontal, 14)
-                .padding(.top, 8)
-
-            workloadCard
-                .padding(.horizontal, 14)
-                .padding(.top, 4)
-
             pressureBanner
                 .padding(.horizontal, 14)
-                .padding(.top, 8)
+                .padding(.top, 12)
 
-            Spacer(minLength: 6)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("Running applications")
+                    .font(.macPulse(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                if let count = snapshot?.apps?.count {
+                    Text("\(count)")
+                        .font(.macPulse(size: 10, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.textSecondary)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+
+            appsList
+                .padding(.top, 6)
 
             footer
                 .padding(.horizontal, 14)
@@ -376,6 +411,87 @@ struct UltraSmallOverviewView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.canvas)
+        .forceQuitAlert(prompt: $forceQuitPrompt, onConfirm: confirmForceQuit)
+    }
+
+    private func confirmForceQuit(_ target: ForceQuitTarget) {
+        Task { @MainActor in
+            let outcome = await model.forceQuit.confirm(target)
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            forceQuitPrompt = .outcome(outcome, target)
+        }
+    }
+
+    private var appsList: some View {
+        Group {
+            if sortedApps.isEmpty {
+                Text(snapshot?.apps == nil ? "Scanning applications…" : "No GUI applications are running")
+                    .font(.macPulse(size: 11, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .padding(.horizontal, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ScrollView(.vertical) {
+                    LazyVStack(spacing: 6) {
+                        ForEach(sortedApps) { app in
+                            ultraAppRow(app)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 2)
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private func ultraAppRow(_ app: AppUsage) -> some View {
+        if model.forceQuitEligibleIDs.contains(app.id) {
+            ultraAppRowContent(app)
+                .contextMenu {
+                    Button("Force Quit…", role: .destructive) {
+                        forceQuitPrompt = .confirm(model.forceQuit.target(for: app))
+                    }
+                }
+                .accessibilityAction(named: Text("Force Quit…")) {
+                    forceQuitPrompt = .confirm(model.forceQuit.target(for: app))
+                }
+        } else {
+            ultraAppRowContent(app)
+        }
+    }
+
+    private func ultraAppRowContent(_ app: AppUsage) -> some View {
+        HStack(spacing: 6) {
+            AppIconView(
+                iconData: app.iconPNGData,
+                cacheKey: app.bundleIdentifier ?? "pid:\(app.pid)",
+                size: 20,
+                palette: palette
+            )
+            Text(app.name)
+                .font(.macPulse(size: 12.5, weight: .semibold))
+                .foregroundStyle(palette.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 4)
+            AppCPUColumnCell(reading: app.cpu, palette: palette)
+                .frame(width: 52, alignment: .trailing)
+            AppFootprintColumnCell(reading: app.footprint, palette: palette)
+                .frame(width: 68, alignment: .trailing)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 36)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(palette.card))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(palette.border, lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(app.name), PID \(app.pid)")
     }
 
     private var metrics: some View {
@@ -437,50 +553,6 @@ struct UltraSmallOverviewView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(height: 65, alignment: .top)
-    }
-
-    private var workloadCard: some View {
-        Group {
-            if let usage = topWorkload {
-                Button(action: openFullView) {
-                    HStack(spacing: 6) {
-                        WorkloadGroupIcon(group: usage.id, palette: palette, size: 20)
-                        Text(usage.title)
-                            .font(.macPulse(size: 13, weight: .semibold))
-                            .foregroundStyle(palette.textPrimary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Spacer(minLength: 4)
-                        Text(WorkloadMetricText.cpu(usage.cpu))
-                            .font(.macPulse(size: 12, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.accent)
-                            .lineLimit(1)
-                        Text(WorkloadMetricText.footprint(usage.footprint))
-                            .font(.macPulse(size: 12, weight: .regular))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.textSecondary)
-                            .lineLimit(1)
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 40)
-                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(usage.title), CPU \(WorkloadMetricText.cpu(usage.cpu)), footprint \(WorkloadMetricText.footprint(usage.footprint))")
-            } else {
-                Text(snapshot?.workloads == nil ? "Building workloads…" : "No matching workloads")
-                    .font(.macPulse(size: 11, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
-                    .padding(.horizontal, 10)
-                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-            }
-        }
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(palette.card))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(palette.border, lineWidth: 1)
-        )
     }
 
     private var pressureBanner: some View {

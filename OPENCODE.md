@@ -1,6 +1,6 @@
 # Bàn giao MacPulse cho OpenCode
 
-Mở thư mục `MacPulse` trong OpenCode. Gửi **M1 — Khởi tạo ứng dụng** từ [OPENCODE_PROMPTS.md](OPENCODE_PROMPTS.md) để bắt đầu. Mỗi lượt gửi một prompt, xem diff và kết quả kiểm tra rồi chọn mốc tiếp theo.
+Mở thư mục `MacPulse` trong OpenCode. Trạng thái hiện tại: M1–M4 và M5 tối thiểu đã có code (xem `PROGRESS.md`); saved sessions trên đĩa (M4b) chưa làm. Gửi prompt theo mốc muốn làm tiếp từ [OPENCODE_PROMPTS.md](OPENCODE_PROMPTS.md) (các prompt M1–M5 chỉ còn là lịch sử bàn giao). Mỗi lượt gửi một prompt, xem diff và kết quả kiểm tra rồi chọn mốc tiếp theo.
 
 ## Tài liệu làm việc
 
@@ -22,10 +22,10 @@ Mở thư mục `MacPulse` trong OpenCode. Gửi **M1 — Khởi tạo ứng d�
 ## Mô tả UI theo Penpot
 
 - Dark-first theo token Penpot: nền `#10141C`, sidebar/nav `#151A25`, card `#1A2130`, hàng inset `#111722`, viền `#2C3749`, chữ chính `#F1F5FB`, chữ phụ `#ADBACB`, nhấn `#90B8FF`, nhấn nền `#253B58`, tốt `#78E0BA`, cảnh báo `#F6CE88`, nghiêm trọng `#FF625B`. Font **Inter**; UI copy tiếng Anh theo board. Chi tiết token ở [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md).
-- Bốn layout theo bề rộng: **wide** ≥920 px (board 1240 × 820, sidebar 210 px), **compact** 560–919 px (board 680 × 704, điều hướng ngang), **small** 340–559 px (board 380 × 560), **ultra-small** <340 px (board 280 × 256). Mặc định 680 × 704; tối thiểu 280 × 256. Small/ultra-small bỏ sidebar/điều hướng, chỉ giữ metrics, top workload, banner pressure, freshness và nút `Open full view →` (mở rộng về 680 × 704).
-- Mục điều hướng chỉ thêm khi màn đã dựng: hiện có Overview và Workloads; Alerts/Settings thuộc M4. Overview wide/compact gồm heading, thẻ CPU busy + Memory pressure, bảng Top workloads và bảng ứng dụng GUI. Small/ultra-small dùng thẻ gọn, top workload 1–4 dòng và footer freshness.
+- Bốn layout theo bề rộng: **wide** ≥920 px (board 1240 × 820, sidebar 210 px), **compact** 560–919 px (board 680 × 704, điều hướng ngang), **small** 340–559 px (board 380 × 560), **ultra-small** <340 px (board 280 × 256). Mặc định 680 × 704; tối thiểu 280 × 256. Small/ultra-small bỏ sidebar/điều hướng, chỉ giữ metrics, danh sách Running applications gọn, banner pressure, freshness và nút `Open full view →` (mở rộng về 680 × 704).
+- Mục điều hướng chỉ thêm khi màn đã dựng: hiện có Overview, Workloads, Alerts và Settings (Alerts/Settings đã dựng ở M4). Overview wide/compact gồm heading, thẻ CPU busy + Memory pressure, chart `System activity` và danh sách Running applications chiếm phần còn lại. Không có section Top workloads trên Overview ở bất kỳ layout nào (đã bỏ theo phản hồi chạy thật; chi tiết nhóm xem ở màn Workloads). Small/ultra-small dùng thẻ gọn, danh sách Running applications cuộn trong phần còn lại và footer freshness.
 - Dòng app hiện icon thật, tên, CPU và footprint khi đọc được. Thiếu icon dùng biểu tượng chung. Force Quit nằm trong menu app cụ thể; hộp xác nhận theo board: `Force quit <App>?`, cảnh báo mất thay đổi chưa lưu, nêu rõ chỉ áp dụng instance đang chọn, nút `Cancel`/`Force Quit`. Tính năng minh họa chưa có dữ liệu hoặc hành vi tương ứng không xuất hiện như chức năng đang chạy; pill `Sample data` chỉ có trong mockup.
-- Fan RPM nằm ở P2, tùy chọn theo máy: hai kênh đã đọc được trên M1 Pro. Giữ sidebar/menu compact hoạt động khi vùng RPM vắng mặt. Ngưỡng cảnh báo vẫn theo CPU và áp lực bộ nhớ. Chart `Last 5 min` và alert banner thuộc M4.
+- Fan RPM nằm ở P2, tùy chọn theo máy: hai kênh đã đọc được trên M1 Pro. Giữ sidebar/menu compact hoạt động khi vùng RPM vắng mặt. Ngưỡng cảnh báo vẫn theo CPU và áp lực bộ nhớ. Chart `Last 5 min` và alert banner đã dựng ở M4 (chỉ vẽ đường CPU busy; không vẽ RAM used trên chart dù số RAM used vẫn hiển thị ở thẻ Memory pressure).
 
 ## Giả định kỹ thuật hiện tại
 

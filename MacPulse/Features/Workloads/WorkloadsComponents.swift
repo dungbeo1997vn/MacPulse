@@ -1,40 +1,5 @@
 import SwiftUI
 
-/// Xếp hạng workload cho phần "Workload nổi bật" trên Overview.
-/// Ưu tiên CPU tươi, sau đó footprint tươi; thiếu số liệu xuống cuối.
-enum WorkloadRanking {
-    static func top(_ snapshot: WorkloadSnapshot?, limit: Int) -> [WorkloadUsage] {
-        guard let snapshot, limit > 0 else { return [] }
-        let sorted = snapshot.workloads.filter(\.hasMembers).sorted(by: ranksBefore)
-        return Array(sorted.prefix(limit))
-    }
-
-    static func ranksBefore(_ left: WorkloadUsage, _ right: WorkloadUsage) -> Bool {
-        let byCPU = compareDescending(freshValue(left.cpu), freshValue(right.cpu))
-        if byCPU != .orderedSame { return byCPU == .orderedAscending }
-        let byFootprint = compareDescending(freshValue(left.footprint), freshValue(right.footprint))
-        if byFootprint != .orderedSame { return byFootprint == .orderedAscending }
-        let byTitle = left.title.localizedStandardCompare(right.title)
-        if byTitle != .orderedSame { return byTitle == .orderedAscending }
-        return String(describing: left.id) < String(describing: right.id)
-    }
-
-    private static func freshValue<Value>(_ reading: MetricReading<Value>) -> Value? {
-        reading.hasFreshValue ? reading.value : nil
-    }
-
-    private static func compareDescending<Value: Comparable>(_ left: Value?, _ right: Value?) -> ComparisonResult {
-        switch (left, right) {
-        case (let left?, let right?):
-            if left == right { return .orderedSame }
-            return left > right ? .orderedAscending : .orderedDescending
-        case (_?, nil): return .orderedAscending
-        case (nil, _?): return .orderedDescending
-        case (nil, nil): return .orderedSame
-        }
-    }
-}
-
 extension WorkloadGroupID {
     var symbolName: String {
         switch self {

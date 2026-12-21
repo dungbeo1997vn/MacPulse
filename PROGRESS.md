@@ -7,9 +7,39 @@
 
 - Người dùng đồng ý kết thúc POC ban đầu. Đã khảo sát tính năng liên quan và thêm đề xuất xem chi tiết đợt tải cao vào kế hoạch. Việc triển khai app và những kiểm chứng sâu hơn nằm ở các mốc tương ứng.
 
+## 2026-12-21 · Đồng bộ tài liệu theo code latest (review `code-review`)
+
+**Trạng thái:** Đã cập nhật tài liệu (chỉ Markdown, không sửa code trong lượt này) để khớp code ở working tree: Overview không còn section Top workloads ở mọi layout, Alerts/Settings đã dựng ở M4, M5 tối thiểu đã hoàn tất, M4b (saved sessions) chưa làm, hiệu năng chưa có số đo Release. Lượt review dùng skill `code-review` với fixed point `HEAD=df16c3b`, diff là working tree chưa commit (15 file, +416/−472). Chưa build/test lại trong lượt đồng bộ tài liệu này.
+
+### Đã sửa
+
+- `PLANS.md`: dòng trạng thái đầu file (M1–M4 + M5 tối thiểu đã có code; M4 là mốc tiếp theo → không còn đúng); §1 và checklist trải nghiệm ghi rõ không có Top workloads trên Overview, danh sách Running applications thay thế; hoà giải M5 Debug-only với ngân sách hiệu năng ở checklist Performance (chưa đo, cần duyệt riêng).
+- `OPENCODE.md`: bỏ mô tả “gửi M1 để bắt đầu” và “Alerts/Settings thuộc M4 / chart thuộc M4” dạng tương lai; small/ultra-small và Overview wide/compact mô tả theo code hiện tại (Running applications, không Top workloads).
+- `README.md`: bỏ “top workloads” khỏi Overview; thêm giới hạn đã biết về việc chưa đo ngân sách hiệu năng trên Release.
+- `docs/DESIGN_SYSTEM.md`: bảng board/bố cục, mục Card và § Khác biệt đã biết viết lại nhất quán với `§ Top workloads` đã có (đã bỏ khỏi mọi layout; file/enum/test tương ứng đã xoá). Board Penpot vẫn vẽ Top workloads — đây là khác biệt có chủ ý, không phải chưa dựng.
+- `OPENCODE_PROMPTS.md`: header ghi M1–M5 là lịch sử đã thực thi, các mô tả Top workloads trong prompt cũ đã bị thay thế.
+- `PROGRESS.md`: entry này; gắn nhãn superseded cho các entry bị thay thế (xem dưới).
+
+### Số test
+
+Đếm tĩnh working tree hiện tại: **49 `@Test`** (AlertEngine 8, ForceQuitPolicy 5, ForceQuitService 7, FreshnessPolicy 3, ProcessCPUMath 6, SystemHistoryBuffer 4, SystemMemoryReader 3, WorkloadAggregator 4, WorkloadAttributor 5, WorkloadModels 4). Các số 48/51/52 test ở entry cũ là số tại thời điểm ghi (trước khi xoá 3 test `WorkloadRankingTests` và thêm `eventsAreCapped`); giữ nguyên như bằng chứng lịch sử, không sửa ngược.
+
+### Chưa xử lý (ngoài phạm vi lượt này — chỉ tài liệu)
+
+- Comment/preview còn nhắc Top workloads (`OverviewView.swift`, `WorkloadsPreviews.swift`, `M3PreviewFixtures.swift`) và accessibility label ở small/ultra-small chưa đọc CPU/footprint.
+- Hiệu năng: chưa đo CPU/RSS trước–sau, chưa đối chiếu ngân sách `PLANS.md` (dưới 1% một core ở background idle, dưới 3% foreground, footprint dưới 100 MB trên bản Release).
+
+### Bổ sung cùng ngày — sửa A2/A3 theo review
+
+- **A2 (identity first-sight):** `WorkloadEngine.swift` — lượt đầu thấy identity (chưa có mốc `ri_proc_start_abstime` đã ghi nhận) nay kiểm tra BSD trực tiếp như cũ trước khi chấp nhận mẫu rusage và ghi mốc; các lượt sau vẫn so ticks đã ghi nhận để tránh thêm `proc_pidinfo`. Chặn PID reuse giữa `scan()` và đọc rusage ở lượt đầu.
+- **A3 (stale flap):** `OverviewModel.swift` — thêm `workloadInterval` (nhịp quét thực: 10s tối thiểu ở Alerts/Settings) và `workloadStaleThreshold = 3 × workloadInterval`; `expireOverdueReadings` và `freshnessSleepDuration` dùng ngưỡng riêng này cho workloads thay vì ngưỡng nhịp chung 6s. Workloads không còn bị đánh dấu stale trong chu kỳ quét 10s ở Alerts/Settings.
+- Kiểm tra: `swiftc -typecheck … -strict-concurrency=complete -D DEBUG` trên toàn bộ `MacPulse/**/*.swift` → sạch. Chưa build app, chưa chạy test, chưa chạy app trong lượt này (chỉ typecheck theo quy tắc chỉ build/run khi người dùng yêu cầu).
+
 ## 2026-12-21 · Đồng bộ UI + tài liệu theo Penpot design mới nhất
 
 **Trạng thái:** Đã cập nhật code và tài liệu theo Penpot page `MacPulse · UI Review` (design chuẩn mới nhất, gồm màn siêu nhỏ 280 × 256). Typecheck source app và test source đều sạch. **Chưa build app, chưa chạy test, chưa mở app/Simulator, chưa kiểm tra preview bằng mắt** — người dùng tự test.
+
+> **Lưu ý (superseded):** Các dòng trong mục “Chưa kiểm chứng / khác biệt cần lưu ý” của entry này nói Alerts/Settings chưa dựng và M2 chưa có RAM collector đã bị thay thế bởi entry M4 và entry RAM used phía dưới. Đọc trạng thái hiện tại ở entry “Đồng bộ tài liệu theo code latest” ở đầu file.
 
 ### Code đã cập nhật
 
@@ -56,6 +86,44 @@
 - **Bỏ đường RAM used trên chart (phản hồi chạy thật):** đường RAM used ~94% nằm sát đỉnh trục 0–100% gây nhiễu và legend tự động `CPU busy 0 / RAM used 0` thừa ở góc dưới — đã bỏ hẳn đường RAM used khỏi `SystemActivityChart` (Overview + Alerts), ẩn `chartLegend`, bỏ ghi chú phần trăm; số RAM used vẫn hiển thị ở thẻ Memory pressure. Build Debug **BUILD SUCCEEDED**, test **TEST SUCCEEDED**.
 - **Fix chart + Live trùng (phản hồi chạy thật):** hai đường CPU/RAM bị nối thành một series tạo đường chéo sai — đã tách series riêng cho từng đoạn/metric trong `SystemActivityChart` (kèm `chartForegroundStyleScale` và miền trục X cố định theo dữ liệu). Bỏ pill `Live` ở hàng tiêu đề Overview khi compact (đã có trên thanh điều hướng ngang); wide giữ nguyên. Build Debug **BUILD SUCCEEDED**, test **TEST SUCCEEDED**.
 - **Penpot (RAM-only):** đã rà soát page `MacPulse · UI Review` qua MCP — mọi board liên quan (Overview 1240, compact 680, small 380, ultra-small 280, Alerts) đều đã hiển thị RAM used mẫu dạng `28.4 of 32 GiB` và legend chart `RAM used (green)`. Chỉ sửa một chỗ không nhất quán với app: caption board Small screen `28.4 of 32 GiB · 0 swap` → `28.4 of 32 GiB · 0 MiB swap`; đã export PNG kiểm tra không tràn card/board.
+
+## 2026-12-21 · Bỏ Top workloads khỏi Overview wide/compact, ưu tiên Running applications
+
+**Trạng thái:** Theo phản hồi chạy thật — section ứng dụng chỉ còn thấy ~2 dòng vì bị Top workloads + chart chèn ở trên. Đã bỏ `TopWorkloadsSection` khỏi `OverviewContentView` (wide/compact); Running applications giờ chiếm trọn chiều cao còn lại với đầy đủ trạng thái từng dòng (số liệu tươi/thiếu/stale, tooltip nguồn). Tab Workloads giữ nguyên chi tiết nhóm/cây tiến trình. Theo phản hồi tiếp theo, đã bỏ Top workload ở **mọi** layout: xoá card/danh sách top workload khỏi small và ultra-small, xoá hẳn `TopWorkloadsSection.swift`, enum `WorkloadRanking` và `WorkloadRankingTests`. Ở small/ultra-small, phần vừa bỏ được thay bằng danh sách **Running applications** quen thuộc (icon, tên/PID, CPU, footprint; sắp xếp mặc định theo CPU; vẫn có Force Quit qua context menu/accessibility như bản thường) — ultra-small cuộn dọc trong không gian còn lại. Build Debug **BUILD SUCCEEDED**, test **TEST SUCCEEDED**.
+
+## 2026-12-21 · Ultra-small co giãn theo chiều cao cửa sổ
+
+**Trạng thái:** Đã sửa theo phản hồi chạy thật: ultra-small hiện 1 top workload ở chiều cao thiết kế 256, kéo cửa sổ cao lên hiện thêm từng dòng (mỗi dòng 40pt + cách 6pt, tối đa 6 nhóm), nhãn đổi `Top workloads` khi hơn 1 dòng. Build Debug **BUILD SUCCEEDED**, test **TEST SUCCEEDED**.
+
+> **Lưu ý (superseded):** Hành vi “top workload co giãn theo chiều cao” này đã bị thay thế hoàn toàn bởi entry “Bỏ Top workloads khỏi Overview…” phía trên (xoá top workload ở mọi layout, thay bằng Running applications). Không áp dụng cho code hiện tại.
+
+## 2026-12-21 · Hiệu năng P1 — icon cache, giới hạn đợt, nhịp workload theo màn hình
+
+**Trạng thái:** Đã triển khai các mục P1 khả thi. Build Debug **BUILD SUCCEEDED**, toàn bộ test **TEST SUCCEEDED** (52 test, thêm 1 test giới hạn đợt).
+
+- **Icon:** catalog render icon 48px thay vì 96px; `AppIconView` dùng `DecodedIconCache` (tối đa 128 ảnh, khoá theo bundle ID/PID) nên không decode PNG mỗi lần render.
+- **Giới hạn đợt:** `AlertEngine` giữ tối đa 100 đợt gần nhất, chỉ loại đợt đã đóng.
+- **Fix lỗi thật phát hiện khi viết test:** mẫu hồi phục đóng đợt xong có thể kích hoạt ngay một đợt mới trong cùng nhịp vì trung bình cửa sổ chưa kịp hạ — đã đổi thứ tự trong `AlertEngine.evaluateCPU`: đánh giá kích hoạt trước, đóng đợt khi hồi phục sau. Test `eventsAreCapped` (105 chu kỳ) bao quát cả lỗi này.
+- **Freshness monitor:** ngủ tới mốc hết hạn gần nhất (kẹp 0,25–5 giây) thay vì polling mỗi giây.
+- **Nhịp workload theo màn hình:** ở Alerts/Settings, workload scan giãn xuống tối thiểu 10 giây (vẫn < gap CPU 15 giây); quay về Overview/Workloads khởi động lại vòng mẫu ngay qua `section.didSet`.
+- **Identity re-check:** `WorkloadEngine` xác minh cùng instance bằng `ri_proc_start_abstime` đã ghi nhận từ rusage các lượt trước thay cho một lần `proc_pidinfo` mỗi tiến trình; nhánh lỗi rusage và trường hợp rusage thiếu start ticks vẫn dùng kiểm tra BSD.
+- **Chưa làm:** gộp publish giữa các loop (sẽ làm chậm số liệu hệ thống khi quét tiến trình chậm — giữ tách loop như hiện tại); bản Release để đo thật (cần người dùng duyệt lệch quyết định M5 Debug-only).
+
+## 2026-12-21 · Hiệu năng P0 — giảm syscall lặp và nhịp quét nền
+
+**Trạng thái:** Đã triển khai gói P0 sau review hiệu năng. Build Debug **BUILD SUCCEEDED**, toàn bộ test **TEST SUCCEEDED** (51 test). Chưa đo số CPU/RSS trước–sau trên app đang chạy.
+
+> **Lưu ý thứ tự/superseded:** Entry này viết trước entry “Hiệu năng P1” phía trên trong cùng ngày. Danh sách “Review còn lại (chưa làm)” ở cuối entry này (cache icon, icon 48px, cap ~100 đợt alert, freshness ngủ tới mốc, nhịp workload ở Alerts/Settings, identity re-check) đã được entry P1 phía trên xử lý, trừ mục “gộp publish giữa các loop” và đo Release vẫn chưa làm. Đây là nhật ký theo thời gian ngược (mới trước), không phải hai trạng thái cùng tồn tại.
+
+- **Force Quit eligibility:** tính một lần mỗi lần publish trong `OverviewModel.refreshForceQuitEligibility` (lưu `forceQuitEligibleIDs`); `AppListSection` chỉ đọc set, không còn gọi `eligibility(for:)` (tạo `NSRunningApplication` + 2 syscall) trong body của từng dòng. `confirm` vẫn xác minh lại như cũ.
+- **`ProcessTreeReader`:** tái sử dụng một buffer `pidpath` 4 KB cho toàn bộ lượt quét (trước đây cấp phát mỗi PID); bỏ qua `proc_pidpath` cho tiến trình của user khác và zombie (attribution không dùng tới).
+- **Catalog dùng chung:** `refreshApps` và `refreshWorkloads` dùng chung `catalogEntries()` có cache theo nhịp (`< refreshInterval`), bớt một lần duyệt `NSWorkspace` mỗi nhịp.
+- **Nhịp nền:** `scenePhase` qua `MacPulseApp` → `OverviewModel.setBackgrounded`: cửa sổ không active (thu nhỏ/background) thì giãn nhịp tối thiểu lên 10 giây (`effectiveInterval`, áp dụng cho cả wait tick và ngưỡng stale); trở lại foreground khởi động lại vòng mẫu ngay.
+- **Review còn lại (chưa làm):**
+  - P1: cache `NSImage` đã decode cho icon thay vì `NSImage(data:)` trong body (`AppListSection.swift`); giảm icon render 96px → 48px; cắt `alertEvents` còn ~100 đợt gần nhất; gộp publish snapshot/history/alerts mỗi nhịp; freshness monitor ngủ tới mốc hết hạn thay vì polling 1 giây.
+  - P1 tuỳ chọn: giảm nhịp workload scan khi đang ở Alerts/Settings (contributor khi kích hoạt sẽ cũ hơn); thay identity re-check trong `WorkloadEngine` bằng `ri_proc_start_abstime` đã đọc.
+  - P2: dùng bản Release cho máy thật (Debug nặng hơn đáng kể) — mâu thuẫn với quyết định M5 chỉ build Debug, cần người dùng duyệt lại nếu muốn.
+  - Sàn bộ nhớ: app SwiftUI/AppKit thường khoảng 40–90 MB RSS; các cache hiện tại (icon PNG, history ≤300 điểm) không phải phần đáng kể.
 
 ## 2026-12-21 · M5 tối thiểu — Build Debug thành app + README
 

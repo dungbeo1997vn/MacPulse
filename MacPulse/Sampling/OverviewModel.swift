@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -8,7 +9,17 @@ final class OverviewModel {
     private(set) var isSleeping = false
     private(set) var snapshot: OverviewSnapshot?
     var selectedAppID: AppInstanceID?
-    var section: AppSection = .overview
+    var section: AppSection = .overview {
+        didSet {
+            // Rời Alerts/Settings về Overview/Workloads: khởi động lại vòng mẫu
+            // ngay thay vì chờ hết nhịp thưa 10 giây của workload scan.
+            let wasSlow = oldValue == .alerts || oldValue == .settings
+            let isSlow = isSlowWorkloadSection
+            if wasSlow && !isSlow {
+                samplingGeneration &+= 1
+            }
+        }
+    }
     let forceQuit: ForceQuitService
 
     /// Cài đặt giám sát lưu cục bộ. Đổi sampling interval có hiệu lực từ nhịp kế.
@@ -19,6 +30,11 @@ final class OverviewModel {
     /// Đợt đã kích hoạt, mới nhất trước.
     private(set) var alertEvents: [AlertEvent] = []
     private(set) var activeAlertKinds: Set<AlertKind> = []
+    /// Các app đủ điều kiện Force Quit, tính một lần mỗi lần publish snapshot
+    /// để body của từng dòng không phải gọi eligibility (syscall) mỗi lần render.
+    private(set) var forceQuitEligibleIDs: Set<AppInstanceID> = []
+    /// Cửa sổ đang ở background (thu nhỏ/không active): giãn nhịp quét xuống 10 giây.
+    private(set) var isBackgrounded = false
 
     private let systemSampler = SystemSampler()
     private let engine = OverviewEngine()
@@ -31,9 +47,64 @@ final class OverviewModel {
     private var workloadsCapturedAt: ContinuousClock.Instant?
     private var historyBuffer = SystemHistoryBuffer()
     private var alertEngine = AlertEngine()
+    private var cachedCatalogEntries: [(application: NSRunningApplication, metadata: RunningAppMetadata)] = []
+    private var catalogFetchedAt: ContinuousClock.Instant?
 
     private var refreshInterval: Duration {
         monitorSettings.samplingInterval
+    }
+
+    /// Nhịp hiệu lực: ở background giãn tối thiểu 10 giây để app thật nhẹ khi không nhìn.
+    private var effectiveInterval: Duration {
+        isBackgrounded ? max(refreshInterval, .seconds(10)) : refreshInterval
+    }
+
+    private var isSlowWorkloadSection: Bool {
+        section == .alerts || section == .settings
+    }
+
+    /// Nhịp quét workload: ở Alerts/Settings giãn tối thiểu 10 giây vì không
+    /// cần snapshot dày ở hai màn này (vẫn dưới gap CPU tối đa 15 giây).
+    private var workloadInterval: Duration {
+        isSlowWorkloadSection ? max(effectiveInterval, .seconds(10)) : effectiveInterval
+    }
+
+    /// Ngưỡng stale riêng cho workloads, suy từ nhịp quét thực của nó. Dùng
+    /// chung ngưỡng của nhịp chung (6 giây ở nhịp 2 giây) sẽ khiến workloads
+    /// bị đánh dấu stale mỗi chu kỳ 10 giây ở Alerts/Settings.
+    private var workloadStaleThreshold: Duration {
+        FreshnessPolicy.staleThreshold(refreshInterval: workloadInterval)
+    }
+
+    /// Đánh dấu cửa sổ không còn ở foreground. Trở lại foreground thì khởi động
+    /// lại các vòng lấy mẫu ngay thay vì chờ hết nhịp nền.
+    func setBackgrounded(_ value: Bool) {
+        guard value != isBackgrounded else { return }
+        isBackgrounded = value
+        if !value {
+            samplingGeneration &+= 1
+        }
+    }
+
+    /// Danh sách app GUI dùng chung cho apps + workloads loop trong cùng một nhịp:
+    /// hai loop khởi động đồng thời nên lần gọi thứ hai tái sử dụng kết quả vừa lấy.
+    private func catalogEntries() -> [(application: NSRunningApplication, metadata: RunningAppMetadata)] {
+        let now = clock.now
+        if let catalogFetchedAt, now - catalogFetchedAt < refreshInterval {
+            return cachedCatalogEntries
+        }
+        let entries = catalog.currentApps()
+        cachedCatalogEntries = entries
+        catalogFetchedAt = now
+        return entries
+    }
+
+    private func refreshForceQuitEligibility(apps: [AppUsage]) {
+        forceQuitEligibleIDs = Set(
+            apps.lazy
+                .filter { self.forceQuit.eligibility(for: $0).isAllowed }
+                .map(\.id)
+        )
     }
 
     init(
@@ -157,7 +228,7 @@ final class OverviewModel {
     private func refreshApps(generation: UInt64, session: UUID) async {
         while canPublish(generation) {
             let started = clock.now
-            let entries = catalog.currentApps()
+            let entries = catalogEntries()
             let metadata = entries.map { $0.metadata }
             guard let sampledApps = try? await engine.sample(apps: metadata, generation: session),
                   canPublish(generation) else { return }
@@ -181,6 +252,7 @@ final class OverviewModel {
             }) {
                 self.selectedAppID = nil
             }
+            refreshForceQuitEligibility(apps: apps)
             expireOverdueReadings()
             guard await waitForNextTick(after: started) else { return }
         }
@@ -189,7 +261,7 @@ final class OverviewModel {
     private func refreshWorkloads(generation: UInt64, session: UUID) async {
         while canPublish(generation) {
             let started = clock.now
-            let entries = catalog.currentApps()
+            let entries = catalogEntries()
             let metadata = entries.map { $0.metadata }
             guard let workloads = try? await workloadEngine.sample(
                 apps: metadata, generation: session
@@ -203,7 +275,7 @@ final class OverviewModel {
                 workloads: workloads, workloadsSampledAt: Date()
             )
             expireOverdueReadings()
-            guard await waitForNextTick(after: started) else { return }
+            guard await waitForNextTick(after: started, interval: workloadInterval) else { return }
         }
     }
 
@@ -211,16 +283,36 @@ final class OverviewModel {
         while canPublish(generation) {
             expireOverdueReadings()
             do {
-                try await clock.sleep(for: .seconds(1))
+                try await clock.sleep(for: freshnessSleepDuration())
             } catch {
                 return
             }
         }
     }
 
+    /// Ngủ tới mốc hết hạn gần nhất (kẹp 0,25–5 giây) thay vì polling mỗi giây.
+    private func freshnessSleepDuration() -> Duration {
+        let now = clock.now
+        let threshold = FreshnessPolicy.staleThreshold(refreshInterval: effectiveInterval)
+        var remaining: Duration?
+        let sources: [(ContinuousClock.Instant?, Duration)] = [
+            (systemCapturedAt, threshold),
+            (appsCapturedAt, threshold),
+            (workloadsCapturedAt, workloadStaleThreshold),
+        ]
+        for (capturedAt, sourceThreshold) in sources {
+            guard let capturedAt else { continue }
+            let value = capturedAt + sourceThreshold - now
+            remaining = remaining.map { min($0, value) } ?? value
+        }
+        guard let remaining else { return .seconds(1) }
+        if remaining <= .zero { return .milliseconds(250) }
+        return min(remaining, .seconds(5))
+    }
+
     private func expireOverdueReadings() {
         let now = clock.now
-        let threshold = FreshnessPolicy.staleThreshold(refreshInterval: refreshInterval)
+        let threshold = FreshnessPolicy.staleThreshold(refreshInterval: effectiveInterval)
         let systemExpired = FreshnessPolicy.isOverdue(
             capturedAt: systemCapturedAt, now: now, threshold: threshold
         )
@@ -228,7 +320,7 @@ final class OverviewModel {
             capturedAt: appsCapturedAt, now: now, threshold: threshold
         )
         let workloadsExpired = FreshnessPolicy.isOverdue(
-            capturedAt: workloadsCapturedAt, now: now, threshold: threshold
+            capturedAt: workloadsCapturedAt, now: now, threshold: workloadStaleThreshold
         )
         if systemExpired {
             // Mất mẫu hệ thống: đứt đoạn lịch sử và làm hỏng cửa sổ cảnh báo.
@@ -276,10 +368,14 @@ final class OverviewModel {
     }
 
     /// Bỏ qua các tick đã trôi qua khi lượt trước chạy quá lâu; không xếp hàng.
-    private func waitForNextTick(after started: ContinuousClock.Instant) async -> Bool {
-        let nextTick = started + refreshInterval
+    private func waitForNextTick(
+        after started: ContinuousClock.Instant,
+        interval: Duration? = nil
+    ) async -> Bool {
+        let interval = interval ?? effectiveInterval
+        let nextTick = started + interval
         let now = clock.now
-        let deadline = nextTick > now ? nextTick : now + refreshInterval
+        let deadline = nextTick > now ? nextTick : now + interval
         do {
             try await clock.sleep(until: deadline, tolerance: nil)
             return true
@@ -302,6 +398,9 @@ final class OverviewModel {
     ) -> OverviewModel {
         let model = OverviewModel(forceQuit: forceQuit, monitorSettings: monitorSettings)
         model.snapshot = snapshot
+        if let apps = snapshot.apps {
+            model.refreshForceQuitEligibility(apps: apps)
+        }
         model.historySamples = historySamples
         model.alertEvents = alertEvents
         model.activeAlertKinds = Set(alertEvents.filter(\.isOpen).map(\.kind))
