@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232E42"/>
+      <stop offset="0.55" stop-color="#151B29"/>
+      <stop offset="1" stop-color="#10141C"/>
+    </linearGradient>
+    <linearGradient id="pulse" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#90B8FF"/>
+      <stop offset="0.58" stop-color="#90B8FF"/>
+      <stop offset="0.82" stop-color="#78E0BA"/>
+      <stop offset="1" stop-color="#78E0BA"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-60%" width="180%" height="220%">
+      <feGaussianBlur stdDeviation="22" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- macOS squircle tile -->
+  <rect x="56" y="56" width="912" height="912" rx="208" fill="url(#bg)"/>
+  <rect x="72" y="72" width="880" height="880" rx="196" fill="none" stroke="#2C3749" stroke-width="2" opacity="0.7"/>
+
+  <!-- faint vertical bar activity (CPU) -->
+  <g fill="#90B8FF" opacity="0.16">
+    <rect x="252" y="640" width="34" height="96" rx="17"/>
+    <rect x="322" y="604" width="34" height="132" rx="17"/>
+    <rect x="392" y="660" width="34" height="76" rx="17"/>
+    <rect x="462" y="628" width="34" height="108" rx="17"/>
+    <rect x="532" y="584" width="34" height="152" rx="17"/>
+    <rect x="602" y="644" width="34" height="92" rx="17"/>
+    <rect x="672" y="616" width="34" height="120" rx="17"/>
+    <rect x="742" y="656" width="34" height="80" rx="17"/>
+  </g>
+
+  <!-- pulse line -->
+  <g filter="url(#glow)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="196,512 380,512 436,352 512,664 568,512 828,512"
+              stroke="url(#pulse)" stroke-width="42"/>
+  </g>
+
+  <!-- pulse trough dot -->
+  <circle cx="512" cy="664" r="25" fill="#78E0BA"/>
+</svg>

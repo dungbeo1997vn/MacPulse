@@ -10,7 +10,7 @@ Current scope (M1–M5 minimal):
 - **Workloads**: process grouping for Xcode, Simulator, VS Code, and Codex CLI with evidence level (exact/inferred/shared/unknown), coverage per metric, and an expandable process tree.
 - **Force Quit**: manual, per-app only, from a GUI app row's context menu. It re-verifies the exact app instance, asks for confirmation (naming the app and warning about unsaved changes), and reports the observed outcome. Alerts never trigger it.
 - **History & alerts (M4)**: in-memory ring buffer (60 seconds or 5 minutes, bounded), CPU/memory sustained-load episodes with rearm and cooldown, an Alerts screen with contributors captured at trigger time, and Settings for sampling interval, history window, rule toggles, and opt-in macOS notifications.
-- **M5 (minimal)**: a Debug `MacPulse.app` build for local verification. There is no Release profile, notarization, DMG, or public distribution yet.
+- **M5 (minimal)**: Debug and locally built Release `MacPulse.app` bundles for local verification. There is no notarization, DMG, or public distribution yet.
 
 ## Requirements
 

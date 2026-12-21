@@ -7,6 +7,18 @@
 
 - Người dùng đồng ý kết thúc POC ban đầu. Đã khảo sát tính năng liên quan và thêm đề xuất xem chi tiết đợt tải cao vào kế hoạch. Việc triển khai app và những kiểm chứng sâu hơn nằm ở các mốc tương ứng.
 
+## 2026-12-21 · Build Release theo yêu cầu người dùng
+
+- Lệnh: `xcodebuild build -project MacPulse.xcodeproj -scheme MacPulse -destination 'platform=macOS' -configuration Release -derivedDataPath /private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-release` → `** BUILD SUCCEEDED **`. Sản phẩm: `…/macpulse-release/Build/Products/Release/MacPulse.app` (Mach-O arm64, 4,1 MB binary, bundle 5,0 MB, ký ad-hoc `Sign to Run Locally` + hardened runtime như cấu hình hiện có).
+- Đây là build Release cục bộ theo yêu cầu trực tiếp của người dùng, mở rộng phạm vi M5 Debug-only trước đây cho riêng lượt này. Chưa notarize, chưa đóng DMG, chưa phân phối. Resource `AppIcon.svg`/`AppIcon-1024.png` được copy vào bundle dưới dạng resource thường; icon chính thức của app vẫn là icon mặc định cho tới khi gắn vào asset catalog.
+- Chưa mở app và chưa đo hiệu năng trên bản Release này — ngân sách ở `PLANS.md` vẫn ở trạng thái “chưa đo”.
+
+## 2026-12-21 · App icon + board Penpot
+
+- **Icon trong repo:** `MacPulse/Resources/AppIcon.svg` (vector nguồn: squircle gradient `#232E42→#10141C`, pulse `#90B8FF` chuyển `#78E0BA`, hàng cột nhịp mờ) và `AppIcon-1024.png` (1024×1024 xuất bằng `sips`). Tạo ảnh bằng model AI không thực hiện được trong lượt này (số dư OpenCode trống) nên icon được vẽ bằng SVG trực tiếp.
+- **Penpot:** Đã thêm board `App Icon` (560×640) tại (2860, 120) trên page `MacPulse · UI Review`, chứa icon dựng lại bằng shape đặc màu (Penpot không hiển thị gradient stroke của SVG nguồn). Đã export PNG board kiểm tra trực quan: pulse, đoạn mint và nhãn đúng hình. Board id: `f40c328d-d8ad-8044-8009-219a3a6c0676`.
+- **Chưa làm:** Chưa gắn icon vào Xcode asset catalog (`Assets.xcassets`/`AppIcon.appiconset`) và chưa build kiểm chứng — cần lượt build riêng khi người dùng yêu cầu.
+
 ## 2026-12-21 · Đồng bộ tài liệu theo code latest (review `code-review`)
 
 **Trạng thái:** Đã cập nhật tài liệu (chỉ Markdown, không sửa code trong lượt này) để khớp code ở working tree: Overview không còn section Top workloads ở mọi layout, Alerts/Settings đã dựng ở M4, M5 tối thiểu đã hoàn tất, M4b (saved sessions) chưa làm, hiệu năng chưa có số đo Release. Lượt review dùng skill `code-review` với fixed point `HEAD=df16c3b`, diff là working tree chưa commit (15 file, +416/−472). Chưa build/test lại trong lượt đồng bộ tài liệu này.

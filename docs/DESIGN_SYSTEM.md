@@ -11,6 +11,7 @@
 | `Prototype · Force Quit menu` | 680 × 704 | Đã dựng menu Force Quit… trên dòng app GUI + alert xác nhận/kết quả |
 | `Overview · Small screen` | 380 × 560 | Đã dựng layout small |
 | `Overview · Ultra-small` | 280 × 256 | Đã dựng layout ultra-small |
+| `App Icon` | 560 × 640 (icon 512 trong board) | Icon app: squircle nền tối `#151B29`, đường pulse `#90B8FF` → đoạn mint `#78E0BA`, hàng cột nhịp mờ. Nguồn trong repo: `MacPulse/Resources/AppIcon.svg` (bản gradient) + `AppIcon-1024.png`. Board Penpot là bản dựng lại bằng shape đặc màu để hiển thị đúng trong Penpot. Chưa gắn vào Xcode asset catalog |
 
 Các pill `Sample data` / badge `Demo badge` chỉ là dấu hiệu mockup, **không** đưa vào app thật.
 
