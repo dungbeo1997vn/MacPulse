@@ -11,19 +11,20 @@ enum M1PreviewFixtures {
     static var populatedSnapshot: OverviewSnapshot {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let apps: [AppUsage] = [
-            makeApp(pid: 4101, name: "Xcode", bundleID: "com.example.preview.xcode", footprintBytes: 9_040_000_000, cpuPercent: 135.2, at: now),
-            makeApp(pid: 4202, name: "Simulator", bundleID: "com.example.preview.simulator", footprintBytes: 4_400_000_000, cpuPercent: 12.3, at: now),
-            makeApp(pid: 4303, name: "Safari", bundleID: "com.example.preview.safari", footprintBytes: 1_450_000_000, at: now),
-            makeApp(pid: 4404, name: "Figma", bundleID: "com.example.preview.figma", footprintBytes: 851_443_712, at: now),
+            makeApp(pid: 4101, name: "Xcode", bundleID: "com.example.preview.xcode", footprintBytes: 6_650_000_000, cpuPercent: 142, at: now),
+            makeApp(pid: 4202, name: "iOS Simulator", bundleID: "com.example.preview.simulator", footprintBytes: 5_260_000_000, cpuPercent: 121, at: now),
+            makeApp(pid: 4303, name: "Chrome", bundleID: "com.example.preview.chrome", footprintBytes: 6_010_000_000, cpuPercent: 38, at: now),
+            makeApp(pid: 4404, name: "MacPulse", bundleID: "local.macpulse.app", footprintBytes: 67_108_864, cpuPercent: 2, at: now),
             makeApp(pid: 4505, name: "Terminal", bundleID: "com.example.preview.terminal", footprintBytes: 100_663_296, at: now),
-            makeApp(pid: 4606, name: "Tiện ích không quyền", bundleID: nil, footprintBytes: nil, failure: .permissionDenied, at: now)
+            makeApp(pid: 4606, name: "No-access helper", bundleID: nil, footprintBytes: nil, failure: .permissionDenied, at: now)
         ]
         return OverviewSnapshot(
             system: SystemReadings(
                 sampledAt: now,
-                totalCPU: .available(34.6, unit: "%", source: HostCPUSampler.source, capturedAt: now),
-                pressure: .available(.warning, unit: "mức", source: SystemMemoryReader.pressureSource, capturedAt: now),
-                swapUsed: .available(128 * 1_048_576, unit: "bytes", source: SystemMemoryReader.swapSource, capturedAt: now)
+                totalCPU: .available(46, unit: "%", source: HostCPUSampler.source, capturedAt: now),
+                pressure: .available(.warning, unit: "level", source: SystemMemoryReader.pressureSource, capturedAt: now),
+                memoryUsed: .available(UInt64(28.4 * 1_073_741_824), unit: "bytes", source: SystemMemoryReader.memoryUsedSource, capturedAt: now),
+                swapUsed: .available(0, unit: "bytes", source: SystemMemoryReader.swapSource, capturedAt: now)
             ),
             reference: reference,
             apps: apps,
@@ -34,15 +35,16 @@ enum M1PreviewFixtures {
     static var warmingUpSnapshot: OverviewSnapshot {
         let now = Date(timeIntervalSince1970: 1_800_000_100)
         let apps: [AppUsage] = [
-            makeApp(pid: 5101, name: "Xcode", bundleID: "com.example.preview.xcode", footprintBytes: 8_120_000_000, at: now),
-            makeApp(pid: 5202, name: "Safari", bundleID: "com.example.preview.safari", footprintBytes: 1_200_000_000, at: now),
-            makeApp(pid: 5303, name: "Tiến trình vừa thoát", bundleID: "com.example.preview.exited", footprintBytes: nil, failure: .processExited, at: now)
+            makeApp(pid: 5101, name: "Xcode", bundleID: "com.example.preview.xcode", footprintBytes: 6_650_000_000, at: now),
+            makeApp(pid: 5202, name: "Chrome", bundleID: "com.example.preview.chrome", footprintBytes: 1_200_000_000, at: now),
+            makeApp(pid: 5303, name: "Recently exited", bundleID: "com.example.preview.exited", footprintBytes: nil, failure: .processExited, at: now)
         ]
         return OverviewSnapshot(
             system: SystemReadings(
                 sampledAt: now,
                 totalCPU: .unavailable(.warmingUp, unit: "%", source: HostCPUSampler.source),
-                pressure: .unavailable(.notCollected, unit: "mức", source: SystemMemoryReader.pressureSource),
+                pressure: .unavailable(.notCollected, unit: "level", source: SystemMemoryReader.pressureSource),
+                memoryUsed: .unavailable(.warmingUp, unit: "bytes", source: SystemMemoryReader.memoryUsedSource),
                 swapUsed: .available(0, unit: "bytes", source: SystemMemoryReader.swapSource, capturedAt: now)
             ),
             reference: reference,

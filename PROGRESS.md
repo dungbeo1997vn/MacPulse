@@ -3,9 +3,162 @@
 ## Bàn giao triển khai cho OpenCode
 
 - Đã chuẩn bị [lộ trình triển khai](OPENCODE.md) và [prompt theo từng mốc](OPENCODE_PROMPTS.md). POC ban đầu đủ để bắt đầu M1 theo quyết định của người dùng. M1 đã triển khai xong với project `MacPulse.xcodeproj`, scheme `MacPulse` và mã nguồn trong `MacPulse/`. Người dùng sẽ tự kiểm chứng khi cần.
-- Figma có Overview rộng, Overview compact và hai mockup Force Quit. Prototype đã nối compact → menu → xác nhận; bản rộng dùng làm mẫu tĩnh. Việc này không chặn triển khai.
+- Design chuẩn hiện tại là Penpot page `MacPulse · UI Review`: Overview/Workloads/Alerts/Settings 1240 × 820, compact 680 × 704, Force Quit menu/confirm, Small screen 380 × 560 và Ultra-small 280 × 256. Token, typography, bố cục và copy ở [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Các link Figma cũ (Overview rộng/compact/Force Quit) chỉ còn là tham chiếu lịch sử.
 
 - Người dùng đồng ý kết thúc POC ban đầu. Đã khảo sát tính năng liên quan và thêm đề xuất xem chi tiết đợt tải cao vào kế hoạch. Việc triển khai app và những kiểm chứng sâu hơn nằm ở các mốc tương ứng.
+
+## 2026-12-21 · Đồng bộ UI + tài liệu theo Penpot design mới nhất
+
+**Trạng thái:** Đã cập nhật code và tài liệu theo Penpot page `MacPulse · UI Review` (design chuẩn mới nhất, gồm màn siêu nhỏ 280 × 256). Typecheck source app và test source đều sạch. **Chưa build app, chưa chạy test, chưa mở app/Simulator, chưa kiểm tra preview bằng mắt** — người dùng tự test.
+
+### Code đã cập nhật
+
+- **Design tokens:** `OverviewPalette` dùng đúng hex Penpot (dark-first): canvas `#10141C`, sidebar/nav `#151A25`, card `#1A2130`, hàng inset `#111722`, border `#2C3749`, text `#F1F5FB`/`#ADBACB`, accent `#90B8FF`, accentSoft `#253B58`, live `#78E0BA`, warning `#F6CE88`, critical `#FF625B`, caution `#FFC04A`; light mode là bộ token suy ra cùng ngữ nghĩa. Bundle font Inter variable (`MacPulse/Resources/InterVariable.ttf`, license `Inter-OFL.txt`), đăng ký CoreText trong `OverviewDesign.swift`, helper `Font.macPulse(...)` thay toàn bộ `.font(.system(...))`; fallback system font nếu không đăng ký được.
+- **Layout 4 kích thước:** `OverviewLayoutMode` có `wide` (≥920, board 1240 × 820), `compact` (560–919, board 680 × 704), `small` (340–559, board 380 × 560), `ultraSmall` (<340, board 280 × 256); mặc định 680 × 704, tối thiểu 280 × 256, sidebar 210 px. `OverviewView` dùng sidebar/thanh điều hướng cho wide/compact, chuyển sang `SmallOverviewView`/`UltraSmallOverviewView` cho small/ultra-small; `Open full view →` mở rộng cửa sổ về 680 × 704.
+- **Overview:** heading `Overview` + subtitle tiếng Anh; thẻ `CPU busy` (giá trị accent, caption `<idle>% idle · <cores> logical cores`) và `Memory pressure` (`Normal`/`Warning`/`Critical`, caption `<RAM> RAM · <swap> swap`); `Top workloads` dạng bảng `Sorted by CPU` với cột `App / workload`/`Workload`, `CPU · one core`, `Footprint`, `Status` (wide); bảng ứng dụng GUI, trạng thái trống/warming/stale/unavailable, status pill và sidebar/footer chuyển sang tiếng Anh và token mới.
+- **Small/Ultra-small:** dựng theo board — small giữ heading + context, 2 thẻ metric, top workloads 4 dòng, banner pressure khi warning/critical, footer freshness + `Open full view →`; ultra-small bỏ điều hướng/chart/bảng nhiều dòng, gộp CPU busy / Memory pressure hai cột có divider, 1 top workload card, banner pressure, footer freshness + `Open full view →`.
+- **Workloads:** copy tiếng Anh (`Workloads`, `Inspect how much each application and its processes contribute.`), giữ card nhóm + cây tiến trình + coverage/confidence/reason theo M3, cập nhật màu card/row/viền theo design và footnote tiếng Anh.
+- **Force Quit:** copy theo board: `Force quit <App>?`, `Unsaved changes in <App> may be lost.` + `This action applies to the selected <App> instance.`, nút `Cancel`/`Force Quit`, alert kết quả `OK`. Thông điệp policy/outcome/lỗi service và menu `Force Quit…` chuyển sang tiếng Anh.
+- **Nhãn nội bộ:** `MetricUnavailableReason`, `MemoryPressure.rawValue`, `AttributionConfidence` label/detail, role/reason của `WorkloadAttributor`, source của `WorkloadAggregator`, preview fixtures và fallback tên app chuyển sang tiếng Anh; đã cập nhật expectation tương ứng trong test.
+- **Preview:** thêm preview small 380 × 560 và ultra-small 280 × 256; đổi tên preview sang tiếng Anh/design.
+
+### Tài liệu đã cập nhật
+
+- Thêm `docs/DESIGN_SYSTEM.md`: nguồn Penpot, bảng board/kích thước, breakpoint 4 layout, token màu dark/light, typography Inter, thành phần UI, copy tiếng Anh, chuẩn Force Quit và các khác biệt đã biết giữa design và code.
+- `OPENCODE.md`: thay link Figma cũ bằng Penpot page `MacPulse · UI Review`; mô tả UI theo token/bố cục mới (wide/compact/small/ultra-small, min 280 × 256, `Open full view →`); M4 ghi rõ màn Alerts và Settings.
+- `PLANS.md`: cập nhật trạng thái (M1–M3 đã có code, M4 tiếp theo), thêm đoạn design/bố cục hiện hành, milestone M4 gồm Alerts/Settings theo Penpot, checklist trải nghiệm kiểm tra 4 layout + token/font.
+- `OPENCODE_PROMPTS.md`: prompt M4 yêu cầu dựng Alerts/Settings theo board Penpot; prompt kiểm chứng yêu cầu kiểm tra 1240/680/380/280, palette/font Inter, copy tiếng Anh và `Open full view →`.
+- `AGENTS.md`: ghi nhận Penpot `MacPulse · UI Review` + `docs/DESIGN_SYSTEM.md` là design chuẩn hiện tại; `Sample data`/`Demo badge` chỉ trong mockup; Alerts/Settings thuộc M4.
+- `PROGRESS.md`: cập nhật mục bàn giao sang design chuẩn Penpot và thêm mục này.
+
+### Kiểm tra đã chạy
+
+- `swiftc -typecheck -sdk "$(xcrun --show-sdk-path --sdk macosx)" -target arm64-apple-macos26.0 -swift-version 6 -strict-concurrency=complete -D DEBUG $(find MacPulse -name '*.swift' | sort)` → exit 0, không output.
+- Emit module testable tạm trong `/private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-test-typecheck/` rồi typecheck `MacPulseTests/*.swift` với `-I <tempdir> -F .../Developer/Library/Frameworks -plugin-path .../host/plugins/testing -D DEBUG` → exit 0, không output.
+- Chưa chạy `xcodebuild build`, `xcodebuild test`, app, Simulator hoặc kiểm tra preview trực quan.
+
+### Chưa kiểm chứng / khác biệt cần lưu ý
+
+- Cần kiểm tra thực tế khi build: resource `InterVariable.ttf` được copy vào app bundle và CoreText đăng ký thành công; fallback system font nếu không.
+- Cần kiểm tra trực quan 4 layout ở 1240 × 820, 680 × 704, 380 × 560, 280 × 256; resize, cửa sổ tối thiểu 280 × 256 và nút `Open full view →`.
+- Design wide gộp app và workload vào một bảng `Top workloads` (Xcode, iOS Simulator, Chrome, MacPulse) kèm icon và menu `•••`; code vẫn giữ bảng Top workloads cho nhóm dev và bảng ứng dụng GUI riêng do chưa có grouping helper của app thường. Design cũng có chart `Last 5 min`, fan speed, alert banner (`See Alerts`) — thuộc M4/P2. Màn Alerts/Settings chưa dựng (M4).
+- Design Workloads dùng bảng phẳng `Processes in Xcode` + `Shared processes` + chart CPU share; code giữ card nhóm/cây/coverage/confidence theo M3 (chart thuộc M4).
+- Thẻ Memory pressure hiển thị `<RAM> RAM · <swap> swap` thay vì `28.4 of 32 GiB` trong mockup vì M2 chưa có collector RAM đã dùng; không điền số giả.
+- Window chrome trong board là khung mockup; app dùng title bar chuẩn macOS. Pill `Sample data`/`Demo badge` không xuất hiện trong app thật.
+
+## 2026-12-21 · Bổ sung số liệu RAM đã dùng cho mọi tab thống kê RAM
+
+**Trạng thái:** Đã fix theo yêu cầu: mọi vị trí trước đây chỉ hiển thị tổng RAM hoặc ghi chú chưa có dữ liệu giờ hiển thị **RAM đã dùng** bằng số. Build Debug thành công, toàn bộ test pass.
+
+- **Collector:** `SystemMemoryReader.usedBytes()` đọc `host_statistics64(HOST_VM_INFO64)` (`vm_statistics64_data_t`), tính theo công thức Activity Monitor: App Memory (`active + inactive + speculative − purgeable`, bão hoà ở 0) + Wired + Compressor. Nguồn ghi `Mach host_statistics64 · HOST_VM_INFO64`; lỗi quyền/đọc trả trạng thái unavailable riêng, không điền 0.
+- **Hiển thị:** thẻ Memory pressure ở wide/compact ghi `<used> of <total> · <swap> swap` (ví dụ `28.4 of 32 GiB` trong mockup); small ghi tương tự; ultra-small ghi `<used> of <total>`. Chart `System activity` và chart quanh đợt ở Alerts vẽ thêm đường **RAM used** (xanh lá, % của RAM vật lý) cạnh CPU busy, đứt đoạn theo segment như CPU. History lưu thêm `memoryUsedBytes`.
+- **Kiểm chứng:** probe trực tiếp `host_statistics64` trên máy này cho ~30,7 GiB, khớp `PhysMem: 31G used` của `top` tại thời điểm đo. Thêm `SystemMemoryReaderTests` (3 test công thức/bão hoà/page size 0). Typecheck app+test sạch; `xcodebuild build` Debug **BUILD SUCCEEDED**; `xcodebuild test` **TEST SUCCEEDED** (51 test).
+- **Bỏ đường RAM used trên chart (phản hồi chạy thật):** đường RAM used ~94% nằm sát đỉnh trục 0–100% gây nhiễu và legend tự động `CPU busy 0 / RAM used 0` thừa ở góc dưới — đã bỏ hẳn đường RAM used khỏi `SystemActivityChart` (Overview + Alerts), ẩn `chartLegend`, bỏ ghi chú phần trăm; số RAM used vẫn hiển thị ở thẻ Memory pressure. Build Debug **BUILD SUCCEEDED**, test **TEST SUCCEEDED**.
+- **Fix chart + Live trùng (phản hồi chạy thật):** hai đường CPU/RAM bị nối thành một series tạo đường chéo sai — đã tách series riêng cho từng đoạn/metric trong `SystemActivityChart` (kèm `chartForegroundStyleScale` và miền trục X cố định theo dữ liệu). Bỏ pill `Live` ở hàng tiêu đề Overview khi compact (đã có trên thanh điều hướng ngang); wide giữ nguyên. Build Debug **BUILD SUCCEEDED**, test **TEST SUCCEEDED**.
+- **Penpot (RAM-only):** đã rà soát page `MacPulse · UI Review` qua MCP — mọi board liên quan (Overview 1240, compact 680, small 380, ultra-small 280, Alerts) đều đã hiển thị RAM used mẫu dạng `28.4 of 32 GiB` và legend chart `RAM used (green)`. Chỉ sửa một chỗ không nhất quán với app: caption board Small screen `28.4 of 32 GiB · 0 swap` → `28.4 of 32 GiB · 0 MiB swap`; đã export PNG kiểm tra không tràn card/board.
+
+## 2026-12-21 · M5 tối thiểu — Build Debug thành app + README
+
+**Trạng thái:** Hoàn tất theo phạm vi đã chốt lại của người dùng: **chỉ build Debug thành app**, không build Release, không profile/notarize/DMG. Đã build thành công, toàn bộ unit test pass. Chưa mở app để kiểm tra trực quan 4 layout (người dùng tự kiểm tra khi cần).
+
+### Đã làm
+
+- Cập nhật prompt M5 trong `OPENCODE_PROMPTS.md` thành bản "Beta tối thiểu: build thành app" (cho phép build Debug bằng `xcodebuild`; cấm Release/profile/notarize/DMG/Developer ID/chốt license). Đồng bộ dòng M5 trong `PLANS.md` và `OPENCODE.md`.
+- Thêm `README.md` tiếng Anh: tính năng M1–M4, yêu cầu macOS 26+/Apple Silicon-first, lệnh build Debug và test, privacy/permissions, giới hạn đã biết (chưa có RAM-used series, saved sessions là M4b, fan speed P2), credit Inter OFL, license ghi rõ "chưa chốt bởi maintainer" (không tự chọn).
+
+### Bằng chứng
+
+- `xcodebuild build -project MacPulse.xcodeproj -scheme MacPulse -destination 'platform=macOS' -configuration Debug -derivedDataPath <temp>` → `** BUILD SUCCEEDED **`; sản phẩm: `/private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-m5-yHDzjh/Build/Products/Debug/MacPulse.app` (bundle ID `local.macpulse.app`, ad-hoc ký cục bộ như cấu hình hiện có).
+- `xcodebuild test ... -configuration Debug` (cùng DerivedData) → `** TEST SUCCEEDED **`, 48 test trong 10 suite đều pass, gồm replay test M4 mới.
+- Kiểm tra tĩnh privacy: history/alert chỉ giữ số liệu tổng hợp và tên nhóm đã phân loại; không có argv/env/cwd/path thô/prompt/credential trong payload mới. Không thêm `PrivacyInfo.xcprivacy` vì chưa phân phối.
+
+### Chưa làm / cần kiểm chứng
+
+- Chưa mở app kiểm tra trực quan 4 layout, font Inter trong bundle, banner/chart/alert thật trên tải kéo dài. Chưa đo hiệu năng (theo yêu cầu không build Release/profile).
+- Tên thương hiệu và license (MIT là đề xuất) chưa được người dùng duyệt; Developer ID/notarization/DMG chưa làm.
+- Máy/OS đã thử: M1 Pro 32 GiB, macOS 27.3, Xcode 27.2. Chưa xác minh OS/máy khác.
+
+## 2026-12-21 · M4 — History trong RAM, alert engine, màn Alerts/Settings
+
+**Trạng thái:** Đã triển khai xong code M4 (trừ saved sessions trên đĩa, tách sang M4b theo mặc định đã đề xuất ở lượt trước và được áp dụng khi người dùng ra lệnh thực thi). Typecheck sạch, build Debug thành công, replay test pass. Chưa kiểm tra trực quan bằng mắt.
+
+### Giả định đã áp dụng
+
+- Saved sessions (GRDB/SQLite) tách thành **M4b**; M4 chỉ làm history trong RAM. Không thêm dependency.
+- Không có màn History riêng: chart 60s/5m nằm ở Overview và Alerts theo Penpot.
+- Không có alert theo từng app (giữ mặc định tắt như PLANS). Chỉ thu thập khi app đang mở; thông báo macOS mặc định Off, opt-in trong Settings.
+- Dòng fan speed trong Settings board thuộc P2: chỉ có ghi chú data availability, không hiển thị hàng fan.
+
+### Phạm vi đã làm
+
+- **Domain/settings:** `AlertModels.swift` gồm `AlertKind` (CPU/memory), `AlertLevel` (dashboard/critical), `AlertEvent`/`AlertContributor`, `AlertSettings` (ngưỡng POC: CPU dashboard idle ≤20%/90s, CPU critical idle ≤10%/120s; RAM dashboard warning+ 60s, RAM critical 60s; rearm 30s, cooldown 300s, gap tối đa 15s), `MonitorSettings` (sampling interval, history window, toggles, macOS notifications) lưu cục bộ bằng UserDefaults JSON.
+- **History:** `SystemHistoryBuffer` ring buffer theo `ContinuousClock`, cửa sổ 60s/300s, tối đa 300 điểm/series, chỉ lưu system series + tối đa 6 workload points đã phân loại; gap/sleep/mất mẫu tạo `segment` mới để chart đứt đoạn; giá trị thiếu giữ `nil`, không điền 0. Mặc định không ghi đĩa.
+- **Alert engine:** `AlertEngine` thuần, replay được bằng fixture: trung bình idle có trọng số thời gian trên cửa sổ liên tục (gap/mẫu thiếu làm hỏng cửa sổ), theo dõi warning/critical liên tục cho RAM, đóng đợt khi hồi phục liên tục 30 giây (CPU idle >25% hoặc pressure normal), cooldown 5 phút cùng loại/mức, contributor ghi tại thời điểm kích hoạt (top 3 theo CPU cho CPU alert, theo footprint cho RAM alert, kèm thay đổi footprint so với mẫu ~60 giây trước nếu có). Alert không bao giờ gọi Force Quit.
+- **Model:** `OverviewModel` ghi mẫu vào buffer và đánh giá alert mỗi nhịp system; đổi sampling interval áp dụng từ nhịp kế; sleep làm đóng đợt và đứt đoạn; mất mẫu hệ thống (stale) làm hỏng cửa sổ cảnh báo; đợt critical gửi thông báo macOS chỉ khi người dùng bật trong Settings (xin quyền tại thời điểm bật).
+- **UI:** thêm mục điều hướng **Alerts/Settings** (sidebar/compact). Overview thêm `SystemActivityChart` (Swift Charts, đường CPU busy đứt đoạn theo segment, ghi rõ RAM used chưa có collector) và `ActiveAlertBanner` bấm để mở Alerts. Màn **Alerts**: đợt mới nhất, chart quanh đợt (60 giây trước tới hết đợt), bảng contributors, notification threshold, danh sách đợt gần đây và trạng thái trống. Màn **Settings**: sampling interval (1/2/5/10s), history window (1/5 phút), toggle từng rule kèm ngưỡng hiện tại, macOS notifications opt-in, ghi chú data availability; hàng `Saved sessions: Off` là thông tin (M4b), không phải nút bấm.
+- **Fixtures/previews:** `M4PreviewFixtures` tạo history/đợt bằng engine thật trên chuỗi mô phỏng; thêm preview Alerts/Settings/chart ở wide/compact.
+- **Tests:** thêm `AlertEngineTests` (7) và `SystemHistoryBufferTests` (4): CPU dashboard/critical đúng mốc, spike ngắn không kích hoạt, gap/mẫu thiếu reset, hồi phục + cooldown, RAM warning/critical, tắt rule, contributors; cắt cửa sổ/giới hạn điểm, đứt đoạn, nil giữ nguyên.
+
+### Kiểm tra đã chạy
+
+- Typecheck app và test source (kèm emit module testable) → sạch, không warning.
+- `xcodebuild build` Debug → `** BUILD SUCCEEDED **` (xem mục M5).
+- `xcodebuild test` Debug → `** TEST SUCCEEDED **`, 48/48 test pass. Lần chạy đầu có 3 test fail do helper test lấy `clock.now` mỗi lần gọi làm trôi mốc; đã cố định base instant trong test và chạy lại pass (không đổi logic engine).
+
+### Chưa kiểm chứng / lệch design đã biết
+
+- Chưa xem trực quan Alerts/Settings/banner/chart; chưa chạy tải thật kéo dài đủ ngưỡng trên máy. Replay test chỉ xác minh quy tắc trên chuỗi giả lập.
+- Chart RAM used (xanh lá trong board) chưa vẽ vì chưa có collector RAM đã dùng đã xác minh; card Memory pressure hiển thị `<RAM> RAM · <swap> swap` thay vì `28.4 of 32 GiB` của mockup.
+- Chart `Xcode CPU share · Last 5 min` trên Workloads chưa dựng; fan speed thuộc P2. Saved sessions/GRDB là M4b (cần duyệt dependency).
+
+## 2026-12-21 · M3 — Workload grouping/process tree + Force Quit thủ công
+
+**Trạng thái:** Đã viết xong code M3 và các sửa lỗi từ lượt review trước (freshness theo thời điểm hoàn tất, CPU math dùng chung, bundle path cho app metadata). Đã thêm test target `MacPulseTests` và 8 tệp test. Kiểm tra tĩnh đạt: typecheck source app và test source đều sạch, lint project/scheme hợp lệ, `xcodebuild -list` thấy đủ target/scheme. **Chưa build app, chưa chạy test, chưa mở app/Simulator, chưa kiểm tra preview bằng mắt** — người dùng tự test theo yêu cầu.
+
+### Phạm vi đã làm
+
+- **Domain:** `ProcessIdentity` (PID + start time µs), `WorkloadFamily` (Xcode, Simulator, VS Code, Codex CLI), `WorkloadGroupID` (+ `.shared`, `.unattributed`), `AttributionConfidence`, `WorkloadCoverage`, `WorkloadProcess`/`WorkloadUsage`/`WorkloadSnapshot`. Snapshot luôn đủ 6 nhóm theo thứ tự; nhóm rỗng có trạng thái `notCollected` và `capturedAt == nil`; `markingStale()` giữ giá trị/timestamp gốc.
+- **Collectors:** `ProcessTreeReader` đọc metadata BSD tối thiểu (PID, PPID, start time, uid, cờ zombie/system, tên executable; đường dẫn chỉ transient để phân nhóm) và helper `identity(pid:)`. `ProcessUsageReader` dùng `RUSAGE_INFO_V0` + `ri_proc_start_abstime`; `RunningApplicationCatalog`/`RunningAppMetadata` bổ sung `bundlePath` transient, không đưa vào snapshot/log.
+- **Attribution:** `WorkloadAttributor` là luật thuần, test được bằng fixture: root trực tiếp theo bundle ID/executable (`exact`); con kế thừa family qua ancestry hợp lệ (`inferred`, kiểm tra parent còn sống, khác identity, sinh trước/cùng lúc child); Simulator gán ở mức tool (`inferred`) cho CoreSimulator/Simulator.app/runtime; daemon toolchain, LSP, MCP không rõ chủ → `.shared`; runtime chung không thuộc app GUI/bundle nào và không có shell ancestor sở hữu → `.unattributed`; shell/Terminal chỉ là ngữ cảnh, không phải thành viên; helper của app GUI khác không đổ vào Unattributed; nhãn hiển thị được sanitize (một dòng, bỏ control char, giới hạn độ dài).
+- **Aggregator:** `WorkloadAggregator.build` nhận dictionary theo `ProcessIdentity`, mỗi tiến trình đúng một nhóm; dựng cây tiền thứ tự root→con, tính lại depth, bỏ parentID mồ côi/khác nhóm/tự tham chiếu/vòng lặp; coverage riêng CPU/footprint; tổng CPU `available` khi đủ coverage, `estimated` khi thiếu; footprint luôn `estimated`; nguồn ghi rõ số tiến trình được cộng trên tổng.
+- **Engine/sampling:** `ProcessCPUMath` dùng chung cho `OverviewEngine` và `WorkloadEngine` (Mach timebase, `ContinuousClock`, gap tối đa 15 giây, counter giảm → nil, 0 tick hợp lệ = 0%). `WorkloadEngine` quét metadata → gắn bundle app GUI → phân nhóm → chỉ đọc rusage cho tiến trình đã phân nhóm → xác minh lại identity sau khi đọc; loại observation đã thoát/đổi instance khi đọc lỗi. Baseline CPU giữ theo `ProcessIdentity` nên PID reuse không kế thừa delta cũ.
+- **Freshness (sửa lỗi review):** `FreshnessPolicy` dùng mốc thời điểm **hoàn tất** lượt đọc (`ContinuousClock.Instant`) cho system/apps/workloads; sửa lỗi lượt quét chậm > 3 nhịp vừa publish đã bị đánh dấu stale. `OverviewModel` chạy 3 vòng refresh độc lập + monitor freshness, mỗi vòng publish snapshot giữ nguyên phần còn lại; discard dòng app đã thoát trong lúc đọc.
+- **Force Quit:** `ForceQuitService` chỉ mở từ menu ngữ cảnh của một dòng app GUI (qua `ForceQuitApplicationHandle`); policy từ chối: đã thoát, `pid <= 1`/cờ system, chính MacPulse (PID hoặc bundle ID), không phải GUI thường, khác user, app trong `/System/`, thiếu start time. `com.apple.*` không bị chặn chung. `confirm` xác minh lại danh tính (start time + bundle ID + executable), kiểm tra policy, kiểm tra instance gốc còn sống ngay trước khi gửi `forceTerminate()`, rồi poll đến khi instance tắt hoặc hết timeout (mặc định 3 giây, poll 50 ms); không gửi lệnh nếu policy từ chối hoặc instance đã thoát/đổi; báo `.terminated`/`.alreadyExited`/`.identityMismatch`/`.refused(lý do)`. Không có đường nào gọi từ cảnh báo hay cho tiến trình con/nhóm.
+- **UI:** `ForceQuitDialog` (alert xác nhận nêu tên app + cảnh báo thay đổi chưa lưu; nút `Cancel`/`Force Quit`; alert kết quả `OK`; `AppListSection` chờ 250 ms cho alert xác nhận đóng hẳn trước khi mở kết quả). Màn `Workloads` (`WorkloadsContentView`, `WorkloadsComponents`, `WorkloadsPreviews`), `TopWorkloadsSection` trên Overview, `AppSection`/navigation, fixtures DEBUG `M3PreviewFixtures` (Force Quit service/handle giả trong bộ nhớ, không đụng tiến trình thật).
+- Không thêm dependency, không đổi App Sandbox/Hardened Runtime/signing, không dùng API đặc quyền; không thêm history/alerts/M4.
+
+### Test target
+
+- Đã thêm target `MacPulseTests` (synchronized root group `MacPulseTests/`, product `MacPulseTests.xctest`, Debug/Release, `TEST_HOST`/`BUNDLE_LOADER`/`ENABLE_TESTING_SEARCH_PATHS`) vào `MacPulse.xcodeproj/project.pbxproj` và `TestableReference` vào scheme `MacPulse`.
+- Tệp test: `ProcessCPUMathTests.swift`, `FreshnessPolicyTests.swift`, `WorkloadAttributorTests.swift`, `WorkloadAggregatorTests.swift`, `WorkloadModelsTests.swift`, `WorkloadRankingTests.swift`, `ForceQuitPolicyTests.swift`, `ForceQuitServiceTests.swift`.
+- Đã rà tĩnh test expectation so với implementation; sửa fixture số liệu trong `ProcessCPUMathTests` (chia delta 24.000.000 ticks thành user 20.000.000 + system 4.000.000) để assertion 100%/200% khớp công thức. Các chỗ phụ thuộc thứ tự dictionary đã kiểm tra là ổn định nhờ sort theo `isRoot`/role/name/pid trước khi lấy reason/aggregate.
+
+### Kiểm tra đã chạy
+
+- `swiftc -typecheck -sdk "$(xcrun --show-sdk-path --sdk macosx)" -target arm64-apple-macos26.0 -swift-version 6 -strict-concurrency=complete -D DEBUG $(find MacPulse -name '*.swift' | sort)` → exit 0.
+- Emit module testable tạm trong `/private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-test-typecheck/` (`-emit-module -parse-as-library -enable-testing ... -module-name MacPulse`), rồi typecheck `MacPulseTests/*.swift` với `-I <tempdir> -F .../Developer/Library/Frameworks -plugin-path .../host/plugins/testing -D DEBUG` → exit 0, không output.
+- `plutil -lint MacPulse.xcodeproj/project.pbxproj` → OK; `xmllint --noout MacPulse.xcodeproj/xcshareddata/xcschemes/MacPulse.xcscheme` → OK.
+- `xcodebuild -list -project MacPulse.xcodeproj` → targets `MacPulse`, `MacPulseTests`; scheme `MacPulse`.
+
+### Chưa chạy / cần kiểm chứng thực tế
+
+- `xcodebuild build`, `xcodebuild test`, mở app, chạy Simulator, kiểm tra preview trực quan (rộng/compact, cây mở sẵn, trạng thái thiếu quyền/stale) — chưa thực hiện.
+- Coverage thực của cây tiến trình Xcode, Simulator, VS Code, Codex CLI trên macOS 27.3 (đặc biệt `sourcekit-lsp`/`lldb` bị reparent, tên tiến trình CoreSimulator, Electron/Code Helper thực tế).
+- Luồng Force Quit thật chỉ nên thử với một app fixture tự viết (theo `AGENTS.md`), kiểm tra tên app/cảnh báo mất dữ liệu, báo từ chối của macOS, kết quả sau khi thoát, và việc không kích hoạt từ cảnh báo.
+
+### Giả định và ghi chú tài liệu
+
+- Test target dùng app `MacPulse` làm test host; chạy qua `xcodebuild test -project MacPulse.xcodeproj -scheme MacPulse -destination 'platform=macOS'`.
+- Mốc freshness là thời điểm hoàn tất đọc; ngưỡng stale = 3 × refresh interval (mặc định 6 giây).
+- Sửa ghi chú lệch tài liệu M1: cửa sổ mặc định thực tế là **680 × 704** (không phải 1240 × 820 như mục M1 ghi); tệp collector hiện tại là `ProcessUsageReader.swift` (không phải `ProcessFootprintReader.swift` như danh sách M1 ghi).
+
+## 2026-12-21 · Bổ sung màn hình siêu nhỏ vào Penpot design
+
+**Trạng thái:** Đã thêm board `Overview · Ultra-small (280 × 256)` vào page `MacPulse · UI Review` của file Penpot đang mở; không sửa code app, không build/chạy.
+
+- Vị trí x=-940, y=120 (bên trái bản Compact 680 px, cách 40 px). Chỉ giữ các ý chính: CPU busy 46% (kèm 54% idle · 10 cores), memory pressure Warning (kèm 28.4 of 32 GiB), top workload Xcode 142% CPU · 6.2 GiB, một dòng cảnh báo `Memory pressure elevated · 1m 18s` và footer cập nhật 2s trước + link `Open full view →`.
+- Lược bỏ so với bản 380 px: thanh điều hướng, fan speed, biểu đồ, bảng nhiều dòng, nút dạng pill; thẻ CPU/Memory gộp thành hai cột cạnh nhau có divider; dùng lại palette, Inter và pill `Sample data`.
+- Đã export PNG kiểm tra: không tràn khỏi board, không chồng lấn board khác. Lưu ý z-order trong Penpot: pill `Sample data` tạo sau nhãn nên che mất chữ; đã đưa nhãn lên trên.
 
 ## 2026-12-21 · Bổ sung màn hình nhỏ vào Penpot design
 

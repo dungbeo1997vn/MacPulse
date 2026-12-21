@@ -1,6 +1,6 @@
 # Prompt cho OpenCode
 
-Mỗi khối bên dưới là một prompt độc lập. M1 là điểm bắt đầu. Gửi prompt kế tiếp sau khi xem kết quả và chấp nhận lượt trước. Chỉ gửi prompt kiểm chứng khi muốn OpenCode build hoặc chạy app.
+Mỗi khối bên dưới là một prompt độc lập. M1 là điểm bắt đầu. Gửi prompt kế tiếp sau khi xem kết quả và chấp nhận lượt trước. Chỉ gửi prompt kiểm chứng khi muốn OpenCode build hoặc chạy app. Design chuẩn hiện tại là Penpot page `MacPulse · UI Review`; token, bố cục và copy ở [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md).
 
 ## M1 — Khởi tạo ứng dụng
 
@@ -31,13 +31,29 @@ Thêm menu Force Quit… cho đúng app GUI và hộp xác nhận có tên app, 
 ## M4 — Lịch sử và cảnh báo
 
 ```text
-Đọc AGENTS.md, OPENCODE.md, phần quy tắc cảnh báo/M4 trong PLANS.md và mục mới nhất trong PROGRESS.md. Chỉ làm M4. Thêm ring buffer 60 giây/5 phút và màn chi tiết đợt tải, cho xem tối đa 60 giây trước cảnh báo cùng các nhóm liên quan. CPU: dashboard khi idle trung bình ≤20%/90s, cảnh báo nghiêm trọng khi idle trung bình ≤10%/120s. RAM: dashboard khi warning trở lên 60s, cảnh báo khi critical 60s. Dùng source hợp lệ và thời gian monotonic. Reset khi gap/sleep, dùng rearm/cooldown như PLANS.md. Không tự thoát app. Giữ thông báo nền opt-in. Lưu session là một bước riêng trong M4, chỉ thêm persistence sau khi lịch sử trong RAM đã kiểm chứng. Thêm replay test nhỏ cho các ngưỡng và gap. Ghi PROGRESS.md. Chưa build/run trừ khi tôi yêu cầu rõ.
+Đọc AGENTS.md, OPENCODE.md, docs/DESIGN_SYSTEM.md, phần quy tắc cảnh báo/M4 trong PLANS.md và mục mới nhất trong PROGRESS.md. Chỉ làm M4. Thêm ring buffer 60 giây/5 phút và màn chi tiết đợt tải, cho xem tối đa 60 giây trước cảnh báo cùng các nhóm liên quan. Dựng màn Alerts và Settings theo board Penpot (`MacPulse · UI Review`), dùng token/typography và copy hiện hành; chỉ thêm mục điều hướng khi màn đã hoạt động thật, không thêm nút trống. CPU: dashboard khi idle trung bình ≤20%/90s, cảnh báo nghiêm trọng khi idle trung bình ≤10%/120s. RAM: dashboard khi warning trở lên 60s, cảnh báo khi critical 60s. Dùng source hợp lệ và thời gian monotonic. Reset khi gap/sleep, dùng rearm/cooldown như PLANS.md. Không tự thoát app. Giữ thông báo nền opt-in. Lưu session là một bước riêng trong M4, chỉ thêm persistence sau khi lịch sử trong RAM đã kiểm chứng. Thêm replay test nhỏ cho các ngưỡng và gap. Ghi PROGRESS.md. Chưa build/run trừ khi tôi yêu cầu rõ.
+```
+
+## M5 — Beta tối thiểu: build thành app
+
+```text
+Đọc AGENTS.md, OPENCODE.md, docs/DESIGN_SYSTEM.md, phần M5 trong PLANS.md và mục mới nhất trong PROGRESS.md. Chỉ làm M5 trên code hiện có; không thêm tính năng mới, không đổi ngưỡng/alert/history.
+
+Tôi cho phép build Debug cục bộ bằng xcodebuild để tạo MacPulse.app và xác minh app khởi động được ở bốn kích thước 1240 × 820, 680 × 704, 380 × 560, 280 × 256. Không build Release, không profile hiệu năng, không notarize, không đóng gói DMG, không ký Developer ID, không push/tag/release. Không gây tải cực hạn, không đóng app đang mở của tôi, không chạy Simulator nếu không cần.
+
+Phạm vi:
+1. Viết README.md tiếng Anh: mục đích, tính năng đã có (Overview 4 layout, Workloads, Alerts, Settings, Force Quit thủ công), yêu cầu macOS 26+ và Apple Silicon-first, quyền thường/chỉ đọc, privacy (không telemetry, không lưu argv/env/cwd/path thô), cách build Debug bằng xcodebuild, credit font Inter (OFL). Ghi rõ license chưa được maintainer duyệt nếu chưa chốt; không tự chọn license.
+2. Kiểm tra privacy ở mức tĩnh: payload của history/alert/session không chứa argv, environment, working directory, đường dẫn thô, prompt hay credential; log không ghi dữ liệu tiến trình nhạy cảm. Chỉ báo cáo, không thêm PrivacyInfo nếu chưa phân phối.
+3. Build Debug bằng xcodebuild -project MacPulse.xcodeproj -scheme MacPulse -destination 'platform=macOS' build. Xác nhận MacPulse.app được tạo; nếu build thành công thì mở app và kiểm tra bốn kích thước, tên/icon thật, số liệu live hoặc trạng thái unavailable, nút Open full view, cửa sổ tối thiểu 280 × 256. Nếu build lỗi thuộc M5 thì sửa tối thiểu và build lại.
+4. Ghi rõ máy/OS đã thử. Không công bố tương thích macOS 26 hay máy khác nếu chưa thử; không đo hiệu năng Release.
+
+Không làm: Release build, notarization, DMG, Sparkle, Homebrew, Developer ID, chốt tên/license, thêm tính năng. Ghi PROGRESS.md gồm lệnh đã chạy, kết quả build có thực, đường dẫn .app, mục chưa kiểm chứng. Trả lời ngắn.
 ```
 
 ## Kiểm chứng — Khi muốn cho phép build và chạy
 
 ```text
-Tôi cho phép build/test/run MacPulse cục bộ để xác minh mốc mới nhất. Đọc PROGRESS.md để xác định đúng project, scheme và mục phải kiểm tra. Chạy xcodebuild cho macOS, lưu kết quả có thực; nếu build thành công thì mở chính app MacPulse để xem Overview rộng và compact khoảng 680 px. Kiểm tra tên/icon, số liệu live hoặc trạng thái unavailable và resize. Chỉ chạy test cần thiết cho mốc hiện tại. Không gây tải cực hạn, không đóng app của tôi và không chạy Simulator nếu không cần. Nếu mốc có Force Quit, chỉ xác minh giao diện Cancel; kiểm thử thật phải dùng fixture riêng khi tôi yêu cầu. Sửa lỗi thuộc mốc này nếu gặp, kiểm tra lại và cập nhật PROGRESS.md.
+Tôi cho phép build/test/run MacPulse cục bộ để xác minh mốc mới nhất. Đọc PROGRESS.md và docs/DESIGN_SYSTEM.md để xác định project, scheme, mục và design chuẩn. Chạy xcodebuild cho macOS, lưu kết quả có thực; nếu build thành công thì mở chính app MacPulse và kiểm tra bốn kích thước: wide 1240 × 820, compact 680 × 704, small 380 × 560, ultra-small 280 × 256; palette/font Inter, copy tiếng Anh, tên/icon, số liệu live hoặc trạng thái unavailable, resize, nút `Open full view →` và cửa sổ tối thiểu 280 × 256. Chỉ chạy test cần thiết cho mốc hiện tại. Không gây tải cực hạn, không đóng app của tôi và không chạy Simulator nếu không cần. Nếu mốc có Force Quit, chỉ xác minh giao diện Cancel; kiểm thử thật phải dùng fixture riêng khi tôi yêu cầu. Sửa lỗi thuộc mốc này nếu gặp, kiểm tra lại và cập nhật PROGRESS.md.
 ```
 
 ## Review và bàn giao lượt sau

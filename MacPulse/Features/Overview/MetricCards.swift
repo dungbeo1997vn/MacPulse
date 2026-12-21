@@ -1,25 +1,17 @@
 import SwiftUI
 
-/// Hàng thẻ metric: bản rộng và compact đều đặt CPU và Bộ nhớ cạnh nhau.
-/// Bản compact đưa các metric phụ (logical cores, RAM, nguồn, giờ) xuống
-/// một dòng riêng bên dưới hai thẻ.
+/// Hàng thẻ metric theo Penpot: CPU busy và Memory pressure cạnh nhau.
+/// Thiếu số liệu vẫn có trạng thái riêng; không điền số giả.
 struct MetricCardsRow: View {
     let snapshot: OverviewSnapshot?
     let mode: OverviewLayoutMode
     let palette: OverviewPalette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: mode == .compact ? 8 : 0) {
-            HStack(alignment: .top, spacing: mode == .wide ? 16 : 12) {
-                CPUSummaryCard(snapshot: snapshot, mode: mode, palette: palette)
-                MemorySummaryCard(snapshot: snapshot, mode: mode, palette: palette)
-            }
-            if mode == .compact {
-                CompactSecondaryMetrics(snapshot: snapshot, palette: palette)
-            }
+        HStack(alignment: .top, spacing: mode.isWide ? 16 : 12) {
+            CPUSummaryCard(snapshot: snapshot, mode: mode, palette: palette)
+            MemorySummaryCard(snapshot: snapshot, mode: mode, palette: palette)
         }
-        // Giữ thẻ ở chiều cao tối thiểu thay vì để Spacer kéo giãn theo chiều cao cửa sổ;
-        // phần dọc còn lại dành cho bảng ứng dụng.
         .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -34,21 +26,22 @@ struct CPUSummaryCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: mode == .wide ? 6 : 4) {
-            CardHeader(icon: "cpu", title: "CPU toàn máy", palette: palette)
-            valueText
-            Text(captionText)
-                .font(.system(size: mode == .wide ? 12.5 : 11.5, weight: .medium))
+        VStack(alignment: .leading, spacing: mode.isWide ? 5 : 4) {
+            Text("CPU busy")
+                .font(.macPulse(size: 13, weight: .medium))
                 .foregroundStyle(palette.textSecondary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-                .fixedSize(horizontal: false, vertical: true)
-            if mode == .wide {
-                Spacer(minLength: 6)
-                CardFooter(source: sourceText, capturedAt: reading?.capturedAt, palette: palette)
-            }
+                .lineLimit(1)
+
+            valueText
+
+            Text(captionText)
+                .font(.macPulse(size: 12, weight: .regular))
+                .foregroundStyle(palette.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .help(helpText)
         }
-        .metricCard(palette: palette, minHeight: mode == .wide ? 164 : 122)
+        .metricCard(palette: palette, minHeight: mode.isWide ? 105 : 92)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
@@ -59,20 +52,18 @@ struct CPUSummaryCard: View {
             switch reading.availability {
             case .available, .estimated:
                 if let value = reading.value {
-                    primaryValue(OverviewFormat.percent(value))
+                    primaryValue(OverviewFormat.percent(value), color: palette.accent)
                 } else {
-                    stateValue("Chưa có dữ liệu", color: palette.textSecondary)
+                    stateValue("No data", color: palette.textSecondary)
                 }
             case .stale(let reason):
                 if let value = reading.value {
-                    VStack(alignment: .leading, spacing: 2) {
-                        primaryValue(OverviewFormat.percent(value))
-                        Text(reason.label)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(palette.warning)
-                    }
+                    primaryValue(OverviewFormat.percent(value), color: palette.accent)
+                    Text(reason.label)
+                        .font(.macPulse(size: 11, weight: .medium))
+                        .foregroundStyle(palette.warning)
                 } else {
-                    stateValue("Chưa có dữ liệu", color: palette.textSecondary)
+                    stateValue("No data", color: palette.textSecondary)
                 }
             case .unavailable(let reason):
                 stateValue(
@@ -81,64 +72,69 @@ struct CPUSummaryCard: View {
                 )
             }
         } else {
-            stateValue("Đang khởi động", color: palette.textSecondary)
+            stateValue("Starting", color: palette.textSecondary)
         }
     }
 
-    private func primaryValue(_ text: String) -> some View {
+    private func primaryValue(_ text: String, color: Color) -> some View {
         Text(text)
-            .font(.system(size: mode == .wide ? 38 : 29, weight: .semibold, design: .rounded))
+            .font(.macPulse(size: mode.isWide ? 29 : 30, weight: .bold))
             .monospacedDigit()
-            .foregroundStyle(palette.textPrimary)
+            .foregroundStyle(color)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
     }
 
     private func stateValue(_ text: String, color: Color) -> some View {
         Text(text)
-            .font(.system(size: mode == .wide ? 26 : 19, weight: .semibold, design: .rounded))
+            .font(.macPulse(size: mode.isWide ? 22 : 20, weight: .bold))
             .foregroundStyle(color)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
     }
 
-    private var sourceText: String {
-        reading?.source ?? HostCPUSampler.source
+    private var helpText: String {
+        guard let reading else { return "Waiting for the first sample." }
+        return OverviewFormat.sampleDetails(reading)
     }
 
     private var captionText: String {
-        guard let reading else { return "Đang chờ mẫu đầu tiên." }
+        guard let reading else { return "Waiting for first sample" }
         let cores = snapshot?.reference.logicalCoreCount ?? 0
         switch reading.availability {
         case .available, .estimated:
-            return "Toàn máy · \(cores) logical cores"
+            if let busy = reading.value {
+                let idle = max(0, min(100, 100 - busy))
+                return "\(OverviewFormat.percent(idle)) idle · \(cores) logical cores"
+            }
+            return "\(cores) logical cores"
         case .stale(let reason):
             return reason.label
         case .unavailable(let reason):
             switch reason {
             case .warmingUp:
-                return mode == .wide ? "Cần thêm một mẫu Mach để tính %." : "Cần thêm một mẫu"
+                return "Collecting CPU sample"
             case .readFailed, .invalidResponse:
-                return mode == .wide ? "Không đọc được bộ đếm CPU." : "Không đọc được"
+                return "CPU counters unavailable"
             default:
-                return "Chưa có số liệu CPU."
+                return "CPU data unavailable"
             }
         }
     }
 
     private var accessibilityText: String {
         guard let snapshot, let reading = snapshot.totalCPU else {
-            return "CPU toàn máy. Đang khởi động."
+            return "CPU busy. Starting."
         }
         let valueText: String
         if let value = reading.value, reading.hasFreshValue {
-            valueText = "CPU toàn máy \(OverviewFormat.percent(value)), trên toàn bộ \(snapshot.reference.logicalCoreCount) logical cores"
+            valueText = "CPU busy \(OverviewFormat.percent(value)), across \(snapshot.reference.logicalCoreCount) logical cores"
         } else if let reason = reading.unavailableReason {
-            valueText = "CPU toàn máy: \(reason.label)"
+            valueText = "CPU busy: \(reason.label)"
         } else {
-            valueText = "CPU toàn máy: chưa có dữ liệu"
+            valueText = "CPU busy: no data"
         }
-        return "\(valueText). Nguồn \(reading.source)."
+        return "\(valueText). Source \(reading.source)."
     }
 }
 
@@ -148,139 +144,81 @@ struct MemorySummaryCard: View {
     let palette: OverviewPalette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: mode == .wide ? 6 : 4) {
-            CardHeader(icon: "memorychip", title: "Bộ nhớ", trailingText: memoryReference, palette: palette)
-            Text("Áp lực: \(pressureText)")
-                .font(.system(size: mode == .wide ? 22 : 16, weight: .semibold, design: .rounded))
-                .foregroundStyle(pressureColor)
-                .lineLimit(2)
-                .minimumScaleFactor(0.75)
-                .help(metricHelp(snapshot?.system?.pressure))
-            Text("Swap đã dùng: \(swapText)")
-                .font(.system(size: mode == .wide ? 12.5 : 11.5, weight: .medium))
+        VStack(alignment: .leading, spacing: mode.isWide ? 5 : 4) {
+            Text("Memory pressure")
+                .font(.macPulse(size: 13, weight: .medium))
                 .foregroundStyle(palette.textSecondary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-                .help(metricHelp(snapshot?.system?.swapUsed))
-            if mode == .wide {
-                Spacer(minLength: 6)
-                if let pressure = snapshot?.system?.pressure {
-                    CardFooter(source: "Áp lực · sysctl", capturedAt: pressure.capturedAt, palette: palette)
-                }
-            }
+                .lineLimit(1)
+
+            Text(pressureText)
+                .font(.macPulse(size: mode.isWide ? 29 : 30, weight: .bold))
+                .foregroundStyle(pressureColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .help(pressureHelp)
+
+            Text(captionText)
+                .font(.macPulse(size: 12, weight: .regular))
+                .foregroundStyle(palette.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .help(swapHelp)
         }
-        .metricCard(palette: palette, minHeight: mode == .wide ? 164 : 122)
+        .metricCard(palette: palette, minHeight: mode.isWide ? 105 : 92)
         .accessibilityElement(children: .combine)
     }
 
     private var pressureText: String {
-        guard let reading = snapshot?.system?.pressure else { return "Đang chờ" }
+        guard let reading = snapshot?.system?.pressure else { return "Starting" }
         if let reason = reading.unavailableReason { return reason.label }
-        return reading.value?.rawValue ?? "Chưa có dữ liệu"
+        return reading.value?.rawValue ?? "No data"
     }
 
     private var pressureColor: Color {
         guard let pressure = snapshot?.system?.pressure,
-              pressure.hasFreshValue, let level = pressure.value else { return palette.textSecondary }
-        return level == .normal ? palette.textPrimary : palette.warning
+              pressure.hasFreshValue, let level = pressure.value else {
+            return palette.textSecondary
+        }
+        switch level {
+        case .normal: return palette.live
+        case .warning: return palette.warning
+        case .critical: return palette.critical
+        }
     }
 
-    private var swapText: String {
-        guard let reading = snapshot?.system?.swapUsed else { return "Đang chờ" }
-        if let reason = reading.unavailableReason { return reason.label }
-        return reading.value.map(OverviewFormat.footprint) ?? "Chưa có dữ liệu"
+    private var captionText: String {
+        guard let snapshot, let system = snapshot.system else {
+            return "Waiting for first sample"
+        }
+        let memory = OverviewFormat.memoryCapacity(snapshot.reference.physicalMemoryBytes)
+        let used: String
+        if system.memoryUsed.hasFreshValue, let bytes = system.memoryUsed.value {
+            used = "\(OverviewFormat.footprint(bytes)) of \(memory)"
+        } else if let reason = system.memoryUsed.unavailableReason {
+            used = reason.label
+        } else {
+            used = "RAM used —"
+        }
+        let swap: String
+        let reading = system.swapUsed
+        if reading.hasFreshValue, let bytes = reading.value {
+            swap = "\(OverviewFormat.swap(bytes)) swap"
+        } else if let reason = reading.unavailableReason {
+            swap = reason.label
+        } else {
+            swap = "Swap —"
+        }
+        return "\(used) · \(swap)"
     }
 
-    private func metricHelp<Value>(_ reading: MetricReading<Value>?) -> String {
-        guard let reading else { return "Đang chờ mẫu đầu tiên" }
+    private var pressureHelp: String {
+        guard let reading = snapshot?.system?.pressure else { return "Waiting for the first sample" }
         return OverviewFormat.sampleDetails(reading)
     }
 
-    private var memoryReference: String {
-        guard let snapshot else { return "" }
-        return "RAM vật lý \(OverviewFormat.memoryCapacity(snapshot.reference.physicalMemoryBytes))"
-    }
-}
-
-/// Metric phụ của bản compact, nằm trên một dòng riêng dưới hai thẻ.
-struct CompactSecondaryMetrics: View {
-    let snapshot: OverviewSnapshot?
-    let palette: OverviewPalette
-
-    var body: some View {
-        Text(secondaryText)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(palette.textTertiary)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityLabel(secondaryText)
-    }
-
-    private var secondaryText: String {
-        guard let snapshot, let system = snapshot.system else {
-            return "Đang chờ mẫu đầu tiên"
-        }
-        let cores = "\(snapshot.reference.logicalCoreCount) logical cores"
-        let memory = "\(OverviewFormat.memoryCapacity(snapshot.reference.physicalMemoryBytes)) RAM"
-        let updatedAt = "cập nhật \(OverviewFormat.time(system.sampledAt))"
-        return [cores, memory, system.totalCPU.source, updatedAt].joined(separator: " · ")
-    }
-}
-
-struct CardHeader: View {
-    let icon: String
-    let title: String
-    var trailingText: String? = nil
-    let palette: OverviewPalette
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(palette.accentSoft)
-                Image(systemName: icon)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(palette.accent)
-            }
-            .frame(width: 24, height: 24)
-            .accessibilityHidden(true)
-
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(palette.textSecondary)
-                .lineLimit(1)
-
-            Spacer(minLength: 6)
-
-            if let trailingText, !trailingText.isEmpty {
-                Text(trailingText)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(palette.textTertiary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-            }
-        }
-    }
-}
-
-struct CardFooter: View {
-    let source: String
-    let capturedAt: Date?
-    let palette: OverviewPalette
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(source)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Spacer(minLength: 4)
-            if let capturedAt {
-                Text("lúc \(OverviewFormat.time(capturedAt))")
-                    .lineLimit(1)
-            }
-        }
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(palette.textTertiary)
+    private var swapHelp: String {
+        guard let system = snapshot?.system else { return "Waiting for the first sample" }
+        return "Memory used · \(OverviewFormat.sampleDetails(system.memoryUsed)) · Swap · \(OverviewFormat.sampleDetails(system.swapUsed))"
     }
 }
 
@@ -290,14 +228,15 @@ private struct MetricCardModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .padding(18)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(palette.card)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(palette.border, lineWidth: 1)
             )
     }

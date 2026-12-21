@@ -14,6 +14,9 @@ struct AppInstanceID: Hashable, Sendable {
 struct RunningAppMetadata: Sendable, Equatable {
     let pid: Int32
     let bundleIdentifier: String?
+    /// Đường dẫn bundle của app GUI, chỉ dùng transient khi resolve workload.
+    /// Không được đưa vào snapshot, log hay lịch sử.
+    let bundlePath: String?
     let displayName: String
     let executableName: String?
     let iconPNGData: Data?

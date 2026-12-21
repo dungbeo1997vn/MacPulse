@@ -3,6 +3,7 @@
 MacPulse giúp developer biết IDE hoặc app nào đang dùng nhiều CPU/RAM và cảnh báo khi mức sử dụng cao kéo dài. Ưu tiên Apple Silicon và phân nhóm tiến trình của IDE, toolchain, Simulator và AI coding tool để giải thích tải quan sát được.
 
 - Đọc [PLANS.md](PLANS.md) để biết phạm vi, giả định và tiêu chí nghiệm thu. Đọc [PROGRESS.md](PROGRESS.md) để biết bằng chứng, việc đang chờ và bước tiếp theo.
+- **Design chuẩn hiện tại:** Penpot page `MacPulse · UI Review`; token, typography, bố cục wide/compact/small/ultra-small và copy tiếng Anh theo [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md). Giữ `Sample data`/`Demo badge` chỉ trong mockup. Alerts/Settings đã dựng ở M4; không thêm mục điều hướng trống. Saved sessions trên đĩa tách sang M4b.
 - Bản ý tưởng v1.0 là context sản phẩm. Các đề xuất được đánh giá theo bằng chứng và yêu cầu trực tiếp của người dùng. POC ban đầu đã hoàn tất. Bắt đầu implementation khi người dùng gửi prompt chọn mốc trong [OPENCODE_PROMPTS.md](OPENCODE_PROMPTS.md). Dùng [OPENCODE.md](OPENCODE.md) làm điểm vào cho bàn giao.
 - Core app chạy cục bộ, chỉ đọc tài nguyên hệ thống với quyền người dùng thường. Không yêu cầu sudo, Full Disk Access, task port của tiến trình khác, thay đổi SIP hoặc helper đặc quyền. Dùng API có trong SDK cho core metrics và xác minh hành vi trên hệ điều hành mục tiêu.
 - Force Quit là thao tác thủ công riêng trên một app GUI, cần xác nhận rõ tên app và rủi ro mất dữ liệu. Cảnh báo không kích hoạt thao tác này. Chỉ kiểm thử thoát ứng dụng với fixture được cho phép.

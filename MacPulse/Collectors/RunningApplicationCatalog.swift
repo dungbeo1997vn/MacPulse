@@ -33,6 +33,15 @@ final class RunningApplicationCatalog {
             guard pid > 0 else { continue }
 
             let bundleIdentifier = Self.nonEmpty(app.bundleIdentifier)
+            let rawBundlePath = app.bundleURL?.path
+            let bundlePath: String?
+            if let rawBundlePath {
+                bundlePath = rawBundlePath.count > 1 && rawBundlePath.hasSuffix("/")
+                    ? String(rawBundlePath.dropLast())
+                    : rawBundlePath
+            } else {
+                bundlePath = nil
+            }
             let localizedName = Self.nonEmpty(
                 app.localizedName?.trimmingCharacters(in: .whitespacesAndNewlines)
             )
@@ -42,7 +51,7 @@ final class RunningApplicationCatalog {
             let displayName = localizedName
                 ?? executableName
                 ?? bundleIdentifier
-                ?? "Ứng dụng không tên"
+                ?? "Untitled app"
 
             let iconData: Data?
             if let bundleIdentifier {
@@ -69,6 +78,7 @@ final class RunningApplicationCatalog {
                 metadata: RunningAppMetadata(
                     pid: pid,
                     bundleIdentifier: bundleIdentifier,
+                    bundlePath: bundlePath,
                     displayName: displayName,
                     executableName: executableName,
                     iconPNGData: iconData

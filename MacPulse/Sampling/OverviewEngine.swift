@@ -18,6 +18,7 @@ actor SystemSampler {
             sampledAt: capturedAt,
             totalCPU: cpu.next(at: capturedAt),
             pressure: memory.pressure(),
+            memoryUsed: memory.usedBytes(),
             swapUsed: memory.swapUsed()
         )
     }
@@ -26,12 +27,11 @@ actor SystemSampler {
 /// Holds CPU baselines for exactly the previous successful process scan.
 actor OverviewEngine {
     static let cpuUnit = "% (100% = 1 logical core)"
-    private static let maximumSampleGap: Duration = .seconds(15)
 
     private let reader = ProcessUsageReader()
     private let nanosecondsPerTick: Double?
     private var generation: UUID?
-    private var previous: [AppInstanceID: ProcessUsageReader.Sample] = [:]
+    private var previous: [AppInstanceID: ProcessCPUMath.TickSample] = [:]
 
     init() {
         var timebase = mach_timebase_info_data_t()
@@ -49,9 +49,10 @@ actor OverviewEngine {
             previous.removeAll()
         }
 
-        var current: [AppInstanceID: ProcessUsageReader.Sample] = [:]
+        var current: [AppInstanceID: ProcessCPUMath.TickSample] = [:]
         var rows: [AppUsage] = []
         var seenPIDs = Set<Int32>()
+        let clock = ContinuousClock()
         for app in apps where seenPIDs.insert(app.pid).inserted {
             try Task.checkCancellation()
             switch reader.read(pid: app.pid) {
@@ -63,8 +64,17 @@ actor OverviewEngine {
                 )
                 let cpu: MetricReading<Double>
                 if sample.startTimeTicks != nil {
-                    cpu = cpuReading(sample, after: previous[id])
-                    current[id] = sample
+                    let ticks = ProcessCPUMath.TickSample(
+                        userTicks: sample.userTicks,
+                        systemTicks: sample.systemTicks,
+                        instant: clock.now
+                    )
+                    cpu = cpuReading(
+                        ticks,
+                        capturedAt: sample.capturedAt,
+                        previous: previous[id]
+                    )
+                    current[id] = ticks
                 } else {
                     cpu = missingCPU(.invalidResponse)
                 }
@@ -79,22 +89,22 @@ actor OverviewEngine {
     }
 
     private func cpuReading(
-        _ sample: ProcessUsageReader.Sample,
-        after baseline: ProcessUsageReader.Sample?
+        _ current: ProcessCPUMath.TickSample,
+        capturedAt: Date,
+        previous: ProcessCPUMath.TickSample?
     ) -> MetricReading<Double> {
         guard let nanosecondsPerTick else { return missingCPU(.readFailed) }
-        guard let baseline,
-              sample.userTicks >= baseline.userTicks,
-              sample.systemTicks >= baseline.systemTicks else { return missingCPU(.warmingUp) }
-        let elapsed = sample.instant - baseline.instant
-        guard elapsed > .zero, elapsed <= Self.maximumSampleGap else { return missingCPU(.warmingUp) }
-
-        let parts = elapsed.components
-        let elapsedNanoseconds = Double(parts.seconds) * 1e9 + Double(parts.attoseconds) / 1e9
-        let userTicks = Double(sample.userTicks - baseline.userTicks)
-        let systemTicks = Double(sample.systemTicks - baseline.systemTicks)
-        let percent = 100 * (userTicks + systemTicks) * nanosecondsPerTick / elapsedNanoseconds
-        return .available(percent, unit: Self.cpuUnit, source: ProcessUsageReader.source, capturedAt: sample.capturedAt)
+        guard let baseline = previous,
+              let percent = ProcessCPUMath.percent(
+                  previous: baseline,
+                  current: current,
+                  nanosecondsPerTick: nanosecondsPerTick
+              ) else {
+            return missingCPU(.warmingUp)
+        }
+        return .available(
+            percent, unit: Self.cpuUnit, source: ProcessUsageReader.source, capturedAt: capturedAt
+        )
     }
 
     private func missingCPU(_ reason: MetricUnavailableReason) -> MetricReading<Double> {

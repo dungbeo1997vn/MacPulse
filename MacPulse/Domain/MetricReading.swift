@@ -22,19 +22,19 @@ enum MetricUnavailableReason: String, Sendable, Equatable, Hashable, Error {
     var label: String {
         switch self {
         case .warmingUp:
-            return "Đang làm nóng"
+            return "Warming up"
         case .permissionDenied:
-            return "Không đủ quyền"
+            return "Permission denied"
         case .processExited:
-            return "Đã thoát"
+            return "Process exited"
         case .notCollected:
-            return "Chưa có dữ liệu"
+            return "No data"
         case .readFailed:
-            return "Không đọc được"
+            return "Read failed"
         case .invalidResponse:
-            return "Dữ liệu không hợp lệ"
+            return "Invalid data"
         case .sampleExpired:
-            return "Số liệu cũ"
+            return "Stale data"
         }
     }
 
@@ -42,19 +42,19 @@ enum MetricUnavailableReason: String, Sendable, Equatable, Hashable, Error {
     var shortLabel: String {
         switch self {
         case .warmingUp:
-            return "Đang làm nóng"
+            return "Warming up"
         case .permissionDenied:
-            return "Không đủ quyền"
+            return "Permission denied"
         case .processExited:
-            return "Đã thoát"
+            return "Exited"
         case .notCollected:
-            return "Chưa có"
+            return "No data"
         case .readFailed:
-            return "Không đọc được"
+            return "Read failed"
         case .invalidResponse:
-            return "Lỗi dữ liệu"
+            return "Invalid data"
         case .sampleExpired:
-            return "Số liệu cũ"
+            return "Stale"
         }
     }
 }

@@ -1,47 +1,63 @@
 import CoreGraphics
 
-/// Hai cách trình bày Overview theo bề rộng cửa sổ.
-///
-/// 680 px là mốc thiết kế của bản compact, không phải minimum width.
-/// Minimum width thực tế thấp hơn (560 px) và vẫn dùng bản compact.
+/// Bốn cách trình bày Overview theo bề rộng cửa sổ, khớp các board Penpot:
+/// - `wide`: Overview 1240 × 820
+/// - `compact`: compact 680 × 704
+/// - `small`: Overview · Small screen 380 × 560
+/// - `ultraSmall`: Overview · Ultra-small 280 × 256
 enum OverviewLayoutMode: Equatable, Sendable {
     case wide
     case compact
+    case small
+    case ultraSmall
 
     static let wideBreakpoint: CGFloat = 920
+    static let compactBreakpoint: CGFloat = 560
+    static let smallBreakpoint: CGFloat = 340
+
     static let defaultWindowWidth: CGFloat = 680
     static let defaultWindowHeight: CGFloat = 704
-    static let minimumWindowWidth: CGFloat = 560
-    static let minimumWindowHeight: CGFloat = 560
+    static let minimumWindowWidth: CGFloat = 280
+    static let minimumWindowHeight: CGFloat = 256
 
     init(width: CGFloat) {
-        self = width >= Self.wideBreakpoint ? .wide : .compact
+        if width >= Self.wideBreakpoint {
+            self = .wide
+        } else if width >= Self.compactBreakpoint {
+            self = .compact
+        } else if width >= Self.smallBreakpoint {
+            self = .small
+        } else {
+            self = .ultraSmall
+        }
     }
 
-    var isCompact: Bool {
-        self == .compact
-    }
+    var isWide: Bool { self == .wide }
+    var isCompact: Bool { self == .compact }
+    var isSmall: Bool { self == .small }
+    var isUltraSmall: Bool { self == .ultraSmall }
+    var showsNavigation: Bool { self == .wide || self == .compact }
 
     var sidebarWidth: CGFloat {
-        self == .wide ? 216 : 0
+        isWide ? 210 : 0
     }
 
     var cpuColumnWidth: CGFloat {
-        self == .wide ? 112 : 78
+        isWide ? 112 : 78
     }
 
     var footprintColumnWidth: CGFloat {
-        self == .wide ? 150 : 106
+        isWide ? 150 : 106
     }
 
     /// Đệm ngoài của danh sách cuộn bên trong thẻ.
     var listOuterPadding: CGFloat {
-        self == .wide ? 8 : 6
+        isWide ? 8 : 6
     }
 
     /// Đệm trong của mỗi dòng; cộng với `listOuterPadding` thành lề cột.
     var listRowHorizontalPadding: CGFloat {
-        self == .wide ? 12 : 8
+        isWide ? 12 : 8
     }
 
     /// Lề ngang của hàng tiêu đề cột, khớp tổng lề của dòng.
@@ -50,14 +66,14 @@ enum OverviewLayoutMode: Equatable, Sendable {
     }
 
     var rowHeight: CGFloat {
-        self == .wide ? 54 : 46
+        isWide ? 54 : 46
     }
 
     var iconSize: CGFloat {
-        self == .wide ? 32 : 26
+        isWide ? 32 : 26
     }
 
     var tableColumnSpacing: CGFloat {
-        self == .wide ? 12 : 8
+        isWide ? 12 : 8
     }
 }

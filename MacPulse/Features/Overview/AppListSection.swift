@@ -59,33 +59,33 @@ struct AppListSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Ứng dụng đang chạy")
-                    .font(.system(size: mode == .wide ? 16 : 14, weight: .semibold))
+                Text("Running applications")
+                    .font(.macPulse(size: mode == .wide ? 16 : 14, weight: .semibold))
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
                 if let count = model.snapshot?.apps?.count {
                     Text("\(count)")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.macPulse(size: 11, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(palette.textSecondary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(Capsule(style: .continuous).fill(palette.cardMuted))
-                        .accessibilityLabel("\(count) ứng dụng")
+                        .accessibilityLabel("\(count) apps")
                 }
                 Spacer(minLength: 8)
                 if let timestamp = model.snapshot?.appsSampledAt {
                     Text(OverviewFormat.time(timestamp))
-                        .font(.system(size: 11))
+                        .font(.macPulse(size: 11))
                         .foregroundStyle(palette.textTertiary)
-                        .accessibilityLabel("Quét ứng dụng lúc \(OverviewFormat.time(timestamp))")
+                        .accessibilityLabel("Apps scanned at \(OverviewFormat.time(timestamp))")
                 }
             }
             HStack {
-                TextField("Tìm ứng dụng hoặc PID", text: $query)
+                TextField("Search apps or PID", text: $query)
                     .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("Tìm ứng dụng hoặc PID")
-                Picker("Sắp xếp", selection: $sort) {
+                    .accessibilityLabel("Search apps or PID")
+                Picker("Sort", selection: $sort) {
                     ForEach(AppSort.allCases) { option in
                         Text(option.rawValue).tag(option)
                     }
@@ -108,6 +108,7 @@ struct AppListCard: View {
 
     let apps: [AppUsage]?
     let isFiltering: Bool
+    @State private var forceQuitPrompt: ForceQuitPrompt?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -123,14 +124,25 @@ struct AppListCard: View {
             AppListFootnote(mode: mode, palette: palette)
         }
         .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(palette.card)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(palette.border, lineWidth: 1)
         )
+        .forceQuitAlert(prompt: $forceQuitPrompt, onConfirm: confirmForceQuit)
+    }
+
+    private func confirmForceQuit(_ target: ForceQuitTarget) {
+        Task { @MainActor in
+            let outcome = await model.forceQuit.confirm(target)
+            // Let the confirmation alert finish closing before showing the outcome.
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            forceQuitPrompt = .outcome(outcome, target)
+        }
     }
 
     @ViewBuilder
@@ -146,12 +158,16 @@ struct AppListCard: View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 2) {
                 ForEach(apps) { app in
+                    let canForceQuit = model.forceQuit.eligibility(for: app).isAllowed
                     AppListRow(
                         app: app,
                         isSelected: model.selectedAppID == app.id,
                         mode: mode,
                         palette: palette,
-                        onSelect: { model.select(app.id) }
+                        onSelect: { model.select(app.id) },
+                        onForceQuit: canForceQuit ? {
+                            forceQuitPrompt = .confirm(model.forceQuit.target(for: app))
+                        } : nil
                     )
                 }
             }
@@ -168,7 +184,7 @@ struct AppListColumnHeader: View {
 
     var body: some View {
         HStack(spacing: mode.tableColumnSpacing) {
-            Text("ỨNG DỤNG")
+            Text("APPLICATION")
                 .tracking(0.8)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text("CPU")
@@ -178,7 +194,7 @@ struct AppListColumnHeader: View {
                 .tracking(0.8)
                 .frame(width: mode.footprintColumnWidth, alignment: .trailing)
         }
-        .font(.system(size: 10.5, weight: .semibold))
+        .font(.macPulse(size: 10.5, weight: .semibold))
         .foregroundStyle(palette.textTertiary)
         .padding(.horizontal, mode.listHeaderHorizontalPadding)
         .frame(height: mode == .wide ? 38 : 34)
@@ -192,10 +208,25 @@ struct AppListRow: View {
     let mode: OverviewLayoutMode
     let palette: OverviewPalette
     let onSelect: () -> Void
+    var onForceQuit: (() -> Void)? = nil
 
     @State private var isHovering = false
 
     var body: some View {
+        if let onForceQuit {
+            rowButton
+                .contextMenu {
+                    Button("Force Quit…", role: .destructive, action: onForceQuit)
+                }
+                .accessibilityAction(named: Text("Force Quit…")) {
+                    onForceQuit()
+                }
+        } else {
+            rowButton
+        }
+    }
+
+    private var rowButton: some View {
         Button(action: onSelect) {
             HStack(spacing: mode.tableColumnSpacing) {
                 HStack(spacing: mode == .wide ? 11 : 9) {
@@ -206,19 +237,19 @@ struct AppListRow: View {
                     )
                     VStack(alignment: .leading, spacing: 2) {
                         Text(app.name)
-                            .font(.system(size: mode == .wide ? 13.5 : 13, weight: .semibold))
+                            .font(.macPulse(size: mode == .wide ? 13.5 : 13, weight: .semibold))
                             .foregroundStyle(palette.textPrimary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                         if mode == .wide {
                             Text("\(app.secondaryLabel) · PID \(app.pid)")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.macPulse(size: 11, weight: .medium))
                                 .foregroundStyle(palette.textTertiary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         } else {
                             Text("PID \(app.pid)")
-                                .font(.system(size: 10.5, weight: .medium))
+                                .font(.macPulse(size: 10.5, weight: .medium))
                                 .monospacedDigit()
                                 .foregroundStyle(palette.textTertiary)
                                 .lineLimit(1)
@@ -236,13 +267,13 @@ struct AppListRow: View {
             }
             .padding(.horizontal, mode.listRowHorizontalPadding)
             .frame(height: mode.rowHeight)
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(rowBackground)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(rowBorder, lineWidth: 1)
             )
         }
@@ -257,7 +288,7 @@ struct AppListRow: View {
     private var rowBackground: Color {
         if isSelected { return palette.selectionFill }
         if isHovering { return palette.hoverFill }
-        return Color.clear
+        return palette.cardMuted
     }
 
     private var rowBorder: Color {
@@ -265,14 +296,14 @@ struct AppListRow: View {
     }
 
     private var accessibilityText: String {
-        let cpuText = app.cpu.unavailableReason?.label ?? "chưa có dữ liệu"
+        let cpuText = app.cpu.unavailableReason?.label ?? "no data"
         let footprintText: String
         if let reason = app.footprint.unavailableReason {
             footprintText = reason.label
         } else if let bytes = app.footprint.value {
             footprintText = OverviewFormat.footprint(bytes)
         } else {
-            footprintText = "chưa có dữ liệu"
+            footprintText = "no data"
         }
         return "\(app.name), PID \(app.pid). CPU: \(cpuText). Footprint: \(footprintText)."
     }
@@ -297,7 +328,7 @@ struct AppIconView: View {
                     RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
                         .fill(palette.iconTile)
                     Image(systemName: "app.dashed")
-                        .font(.system(size: size * 0.5, weight: .regular))
+                        .font(.macPulse(size: size * 0.5, weight: .regular))
                         .foregroundStyle(palette.textSecondary)
                 }
             }
@@ -325,14 +356,14 @@ struct AppCPUColumnCell: View {
                     .foregroundStyle(palette.textTertiary)
             }
         }
-        .font(.system(size: 12.5, weight: .medium))
+        .font(.macPulse(size: 12.5, weight: .medium))
         .lineLimit(1)
         .minimumScaleFactor(0.75)
         .help(helpText)
     }
 
     private var helpText: String {
-        return "CPU tiến trình chính · \(OverviewFormat.sampleDetails(reading))"
+        return "Main process CPU · \(OverviewFormat.sampleDetails(reading))"
     }
 }
 
@@ -354,14 +385,14 @@ struct AppFootprintColumnCell: View {
                     .foregroundStyle(palette.textTertiary)
             }
         }
-        .font(.system(size: 12.5, weight: .semibold))
+        .font(.macPulse(size: 12.5, weight: .semibold))
         .lineLimit(1)
         .minimumScaleFactor(0.75)
         .help(helpText)
     }
 
     private var helpText: String {
-        return "Footprint tiến trình chính · \(OverviewFormat.sampleDetails(reading))"
+        return "Main process footprint · \(OverviewFormat.sampleDetails(reading))"
     }
 }
 
@@ -371,9 +402,9 @@ struct AppListEmptyView: View {
     let palette: OverviewPalette
 
     private var message: String {
-        if isScanning { return "Đang quét ứng dụng GUI…" }
-        if isFiltering { return "Không tìm thấy ứng dụng phù hợp" }
-        return "Không có ứng dụng GUI nào đang chạy"
+        if isScanning { return "Scanning GUI applications…" }
+        if isFiltering { return "No matching applications" }
+        return "No GUI applications are running"
     }
 
     var body: some View {
@@ -383,11 +414,11 @@ struct AppListEmptyView: View {
                     .controlSize(.small)
             } else {
                 Image(systemName: "app.dashed")
-                    .font(.system(size: 22, weight: .regular))
+                    .font(.macPulse(size: 22, weight: .regular))
                     .foregroundStyle(palette.textTertiary)
             }
             Text(message)
-                .font(.system(size: 13, weight: .medium))
+                .font(.macPulse(size: 13, weight: .medium))
                 .foregroundStyle(palette.textSecondary)
                 .multilineTextAlignment(.center)
         }
@@ -404,11 +435,11 @@ struct AppListFootnote: View {
     var body: some View {
         HStack(alignment: .top, spacing: 7) {
             Image(systemName: "info.circle")
-                .font(.system(size: 11, weight: .medium))
+                .font(.macPulse(size: 11, weight: .medium))
                 .foregroundStyle(palette.textTertiary)
                 .accessibilityHidden(true)
-            Text("100% CPU = 1 logical core · CPU và footprint của tiến trình chính")
-            .font(.system(size: 11, weight: .medium))
+            Text("100% CPU = 1 logical core · CPU and footprint of the main process")
+            .font(.macPulse(size: 11, weight: .medium))
             .foregroundStyle(palette.textTertiary)
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

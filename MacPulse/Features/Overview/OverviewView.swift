@@ -1,6 +1,9 @@
+import AppKit
 import SwiftUI
 
-/// Màn Overview: chọn layout rộng/compact theo bề rộng thực của cửa sổ.
+/// Màn chính: chọn layout theo bề rộng thực của cửa sổ theo các board Penpot
+/// (wide 1240, compact 680, small 380, ultra-small 280) và chuyển giữa
+/// Overview / Workloads bằng sidebar hoặc điều hướng ngang.
 struct OverviewView: View {
     let model: OverviewModel
     @Environment(\.colorScheme) private var colorScheme
@@ -15,27 +18,55 @@ struct OverviewView: View {
             let palette = self.palette
 
             HStack(spacing: 0) {
-                if mode == .wide {
-                    SidebarView(snapshot: model.snapshot, palette: palette)
+                if mode.isWide {
+                    SidebarView(model: model, palette: palette)
                         .frame(width: mode.sidebarWidth)
                     Rectangle()
                         .fill(palette.border)
                         .frame(width: 1)
                 }
                 VStack(spacing: 0) {
-                    if mode == .compact {
-                        CompactHeaderView(snapshot: model.snapshot, palette: palette)
+                    if mode.isCompact {
+                        CompactHeaderView(model: model, palette: palette)
                         Rectangle()
                             .fill(palette.border)
                             .frame(height: 1)
                     }
-                    OverviewContentView(model: model, mode: mode, palette: palette)
+                    switch mode {
+                    case .wide, .compact:
+                        switch model.section {
+                        case .overview:
+                            OverviewContentView(model: model, mode: mode, palette: palette)
+                        case .workloads:
+                            WorkloadsContentView(model: model, mode: mode, palette: palette)
+                        case .alerts:
+                            AlertsContentView(model: model, mode: mode, palette: palette)
+                        case .settings:
+                            SettingsContentView(model: model, mode: mode, palette: palette)
+                        }
+                    case .small:
+                        SmallOverviewView(model: model, palette: palette, openFullView: openFullView)
+                    case .ultraSmall:
+                        UltraSmallOverviewView(model: model, palette: palette, openFullView: openFullView)
+                    }
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .background(palette.canvas)
         }
         .background(palette.canvas)
+    }
+
+    /// Nút `Open full view →` ở small/ultra-small mở rộng về compact 680 × 704.
+    private func openFullView() {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        window.setContentSize(
+            NSSize(
+                width: OverviewLayoutMode.defaultWindowWidth,
+                height: OverviewLayoutMode.defaultWindowHeight
+            )
+        )
+        window.center()
     }
 }
 
@@ -53,7 +84,7 @@ enum OverviewStatus {
         }
         switch system.totalCPU.availability {
         case .available, .estimated:
-            self = system.pressure.hasFreshValue && system.swapUsed.hasFreshValue ? .live : .partial
+            self = system.pressure.hasFreshValue && system.memoryUsed.hasFreshValue && system.swapUsed.hasFreshValue ? .live : .partial
         case .unavailable(let reason):
             self = reason == .warmingUp ? .warmingUp : .partial
         case .stale:
@@ -64,13 +95,13 @@ enum OverviewStatus {
     var label: String {
         switch self {
         case .starting:
-            return "Đang khởi động"
+            return "Starting"
         case .warmingUp:
-            return "Đang làm nóng"
+            return "Warming up"
         case .live:
-            return "Đang cập nhật"
+            return "Live"
         case .partial:
-            return "Dữ liệu một phần"
+            return "Partial data"
         }
     }
 }
@@ -82,27 +113,27 @@ struct StatusPill: View {
     @ViewBuilder
     var body: some View {
         let status = OverviewStatus(snapshot: snapshot)
-        HStack(spacing: 7) {
+        HStack(spacing: 6) {
             Circle()
                 .fill(dotColor(for: status))
-                .frame(width: 7, height: 7)
+                .frame(width: 6, height: 6)
             Text(status.label)
-                .font(.system(size: 12, weight: .medium))
+                .font(.macPulse(size: 11, weight: .medium))
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
             if let sampledAt = snapshot?.system?.sampledAt {
                 Text("·")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.macPulse(size: 11, weight: .medium))
                     .foregroundStyle(palette.textTertiary)
                 Text(OverviewFormat.time(sampledAt))
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.macPulse(size: 11, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(palette.textSecondary)
                     .lineLimit(1)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .background(Capsule(style: .continuous).fill(palette.card))
         .overlay(Capsule(style: .continuous).strokeBorder(palette.border, lineWidth: 1))
         .accessibilityElement(children: .ignore)
@@ -122,13 +153,13 @@ struct StatusPill: View {
 
     private func accessibilityText(status: OverviewStatus) -> String {
         if let sampledAt = snapshot?.system?.sampledAt {
-            return "\(status.label), cập nhật lúc \(OverviewFormat.time(sampledAt))"
+            return "\(status.label), updated at \(OverviewFormat.time(sampledAt))"
         }
         return status.label
     }
 }
 
-/// Dấu hiệu ứng dụng ở sidebar và header compact.
+/// Dấu hiệu ứng dụng ở sidebar.
 struct AppMark: View {
     let palette: OverviewPalette
     var size: CGFloat = 30
@@ -144,7 +175,7 @@ struct AppMark: View {
                     )
                 )
             Image(systemName: "waveform.path.ecg")
-                .font(.system(size: size * 0.48, weight: .bold))
+                .font(.macPulse(size: size * 0.48, weight: .bold))
                 .foregroundStyle(palette.markForeground)
         }
         .frame(width: size, height: size)
@@ -152,151 +183,207 @@ struct AppMark: View {
     }
 }
 
-/// Sidebar dọc của bản rộng. Chỉ có Overview là mục đang tồn tại ở M1;
-/// các mục Workloads/Alerts/Settings chưa được dựng nên không hiện nút inert.
+/// Sidebar dọc của bản rộng (210 px, nền #151A25). Chỉ có các mục đã dựng.
 struct SidebarView: View {
-    let snapshot: OverviewSnapshot?
+    let model: OverviewModel
     let palette: OverviewPalette
+
+    private var snapshot: OverviewSnapshot? { model.snapshot }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                AppMark(palette: palette, size: 30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("MacPulse")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(palette.textPrimary)
-                    Text("System monitor")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(palette.textTertiary)
-                }
+                AppMark(palette: palette, size: 28)
+                Text("MacPulse")
+                    .font(.macPulse(size: 15, weight: .bold))
+                    .foregroundStyle(palette.textPrimary)
             }
             .padding(.horizontal, 18)
             .padding(.top, 22)
 
-            Text("ĐIỀU HƯỚNG")
-                .font(.system(size: 10, weight: .semibold))
-                .tracking(1.1)
-                .foregroundStyle(palette.textTertiary)
-                .padding(.horizontal, 20)
-                .padding(.top, 28)
-                .padding(.bottom, 8)
-
-            HStack(spacing: 10) {
-                Image(systemName: "rectangle.3.group")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 18)
-                    .foregroundStyle(palette.accent)
-                Text("Overview")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
-                Spacer(minLength: 0)
+            VStack(spacing: 4) {
+                ForEach(AppSection.allCases) { section in
+                    SidebarNavButton(
+                        section: section,
+                        isSelected: model.section == section,
+                        palette: palette,
+                        action: { model.section = section }
+                    )
+                }
             }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(palette.accentSoft)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(palette.accent.opacity(0.22), lineWidth: 1)
-            )
-            .padding(.horizontal, 10)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Overview, mục hiện tại")
-            .accessibilityAddTraits(.isSelected)
+            .padding(.horizontal, 18)
+            .padding(.top, 38)
 
             Spacer(minLength: 16)
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 7) {
                     Circle()
-                        .fill(palette.live)
+                        .fill(statusColor)
                         .frame(width: 6, height: 6)
-                    Text("Cập nhật mỗi 2 giây")
-                        .font(.system(size: 11, weight: .medium))
+                    Text("Updates every \(model.monitorSettings.samplingIntervalText)")
+                        .font(.macPulse(size: 11, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                 }
                 HStack(spacing: 6) {
                     Image(systemName: "lock.shield")
-                        .font(.system(size: 10.5, weight: .semibold))
-                    Text("Dữ liệu cục bộ, chỉ đọc")
-                        .font(.system(size: 11))
+                        .font(.macPulse(size: 10.5, weight: .semibold))
+                    Text("Local, read-only data")
+                        .font(.macPulse(size: 11))
                 }
                 .foregroundStyle(palette.textTertiary)
 
                 Text(appCountText)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.macPulse(size: 11, weight: .medium))
                     .foregroundStyle(palette.textTertiary)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 18)
             .padding(.bottom, 20)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.sidebar)
     }
 
+    private var statusColor: Color {
+        switch OverviewStatus(snapshot: snapshot) {
+        case .live: return palette.live
+        case .warmingUp, .partial: return palette.warning
+        case .starting: return palette.textTertiary
+        }
+    }
+
     private var appCountText: String {
         if let count = snapshot?.apps?.count {
-            return "\(count) ứng dụng GUI"
+            return "\(count) GUI apps"
         }
-        return "Đang quét ứng dụng"
+        return "Scanning applications"
     }
 }
 
-/// Bản compact bỏ sidebar dọc, thay bằng header ngang gọn.
+struct SidebarNavButton: View {
+    let section: AppSection
+    let isSelected: Bool
+    let palette: OverviewPalette
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: section.symbolName)
+                    .font(.macPulse(size: 13, weight: .semibold))
+                    .frame(width: 18)
+                    .foregroundStyle(isSelected ? palette.accent : palette.textSecondary)
+                Text(section.title)
+                    .font(.macPulse(size: 13.5, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? palette.accent : palette.textSecondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 42)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isSelected ? palette.accentSoft : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isSelected ? "\(section.accessibilityLabel), current section" : section.accessibilityLabel)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
+/// Bản compact 680: thanh điều hướng ngang gọn (chỉ các mục đã dựng).
 struct CompactHeaderView: View {
-    let snapshot: OverviewSnapshot?
+    let model: OverviewModel
     let palette: OverviewPalette
 
     var body: some View {
-        HStack(spacing: 10) {
-            AppMark(palette: palette, size: 26)
-            Text("MacPulse")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(palette.textPrimary)
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            HStack(spacing: 6) {
-                Image(systemName: "rectangle.3.group")
-                    .font(.system(size: 11.5, weight: .semibold))
-                Text("Overview")
-                    .font(.system(size: 12, weight: .semibold))
+        HStack(spacing: 8) {
+            HStack(spacing: 4) {
+                ForEach(AppSection.allCases) { section in
+                    CompactNavButton(
+                        section: section,
+                        isSelected: model.section == section,
+                        palette: palette,
+                        action: { model.section = section }
+                    )
+                }
             }
-            .foregroundStyle(palette.accent)
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(Capsule(style: .continuous).fill(palette.accentSoft))
-            .overlay(Capsule(style: .continuous).strokeBorder(palette.accent.opacity(0.22), lineWidth: 1))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Overview, mục hiện tại")
-            .accessibilityAddTraits(.isSelected)
-            StatusPill(snapshot: snapshot, palette: palette)
+            Spacer(minLength: 6)
+            StatusPill(snapshot: model.snapshot, palette: palette)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 7)
         .background(palette.sidebar)
     }
 }
 
-/// Nội dung chính của Overview: tiêu đề (bản rộng), hai thẻ metric và bảng app.
+struct CompactNavButton: View {
+    let section: AppSection
+    let isSelected: Bool
+    let palette: OverviewPalette
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: section.symbolName)
+                    .font(.macPulse(size: 11, weight: .semibold))
+                Text(section.title)
+                    .font(.macPulse(size: 12.5, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isSelected ? palette.accent : palette.textSecondary)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isSelected ? palette.accentSoft : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isSelected ? "\(section.accessibilityLabel), current section" : section.accessibilityLabel)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
+/// Nội dung chính của Overview ở wide/compact: tiêu đề, hai thẻ metric,
+/// top workloads và bảng ứng dụng.
 struct OverviewContentView: View {
     let model: OverviewModel
     let mode: OverviewLayoutMode
     let palette: OverviewPalette
 
+    private var latestOpenAlert: AlertEvent? {
+        model.alertEvents.first(where: \.isOpen)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: mode == .wide ? 20 : 14) {
-            if mode == .wide {
-                OverviewTitleRow(snapshot: model.snapshot, palette: palette)
-            }
+        VStack(alignment: .leading, spacing: mode.isWide ? 16 : 12) {
+            OverviewTitleRow(snapshot: model.snapshot, mode: mode, palette: palette)
             MetricCardsRow(snapshot: model.snapshot, mode: mode, palette: palette)
+            if let event = latestOpenAlert {
+                ActiveAlertBanner(event: event, palette: palette, openAlerts: { model.section = .alerts })
+            }
+            SystemActivityChart(
+                samples: model.historySamples,
+                palette: palette,
+                title: "System activity",
+                subtitle: "Last \(model.monitorSettings.historyWindowText.lowercased())",
+                height: mode.isWide ? 120 : 100
+            )
+            TopWorkloadsSection(
+                model: model,
+                mode: mode,
+                palette: palette,
+                showAll: { model.section = .workloads }
+            )
             AppListSection(model: model, mode: mode, palette: palette)
         }
-        .padding(.horizontal, mode == .wide ? 28 : 20)
-        .padding(.top, mode == .wide ? 24 : 16)
-        .padding(.bottom, mode == .wide ? 20 : 14)
+        .padding(.horizontal, mode.isWide ? 28 : 20)
+        .padding(.top, mode.isWide ? 24 : 14)
+        .padding(.bottom, mode.isWide ? 20 : 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.canvas)
     }
@@ -304,21 +391,37 @@ struct OverviewContentView: View {
 
 struct OverviewTitleRow: View {
     let snapshot: OverviewSnapshot?
+    let mode: OverviewLayoutMode
     let palette: OverviewPalette
 
+    private var referenceText: String {
+        let reference = snapshot?.reference ?? SystemReference.current
+        return "\(reference.logicalCoreCount) logical cores · \(OverviewFormat.memoryCapacity(reference.physicalMemoryBytes))"
+    }
+
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
+        HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Overview")
-                    .font(.system(size: 26, weight: .bold))
+                    .font(.macPulse(size: mode.isWide ? 25 : 24, weight: .bold))
                     .foregroundStyle(palette.textPrimary)
-                Text("Ứng dụng GUI đang chạy, CPU toàn máy và footprint tiến trình chính")
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(palette.textSecondary)
-                    .lineLimit(1)
+                if mode.isWide {
+                    Text("Monitor CPU, memory and active development workloads.")
+                        .font(.macPulse(size: 13, weight: .regular))
+                        .foregroundStyle(palette.textSecondary)
+                        .lineLimit(1)
+                }
             }
-            Spacer(minLength: 12)
-            StatusPill(snapshot: snapshot, palette: palette)
+            Spacer(minLength: 8)
+            Text(referenceText)
+                .font(.macPulse(size: 12, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            // Compact đã có StatusPill trên thanh điều hướng ngang; không lặp lại ở dưới.
+            if mode.isWide {
+                StatusPill(snapshot: snapshot, palette: palette)
+            }
         }
     }
 }

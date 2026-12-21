@@ -10,7 +10,6 @@ struct ProcessUsageReader: Sendable {
         let systemTicks: UInt64
         let footprintBytes: UInt64
         let capturedAt: Date
-        let instant: ContinuousClock.Instant
     }
 
     func read(pid: Int32) -> Result<Sample, MetricUnavailableReason> {
@@ -34,8 +33,14 @@ struct ProcessUsageReader: Sendable {
             userTicks: usage.ri_user_time,
             systemTicks: usage.ri_system_time,
             footprintBytes: usage.ri_phys_footprint,
-            capturedAt: Date(),
-            instant: ContinuousClock().now
+            capturedAt: Date()
         ))
+    }
+
+    /// Chỉ đọc thời điểm khởi chạy (Mach absolute ticks) để xác minh instance.
+    static func startTimeTicks(pid: Int32) -> UInt64? {
+        guard case .success(let sample) = ProcessUsageReader().read(pid: pid),
+              let start = sample.startTimeTicks else { return nil }
+        return start
     }
 }

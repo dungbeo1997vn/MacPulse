@@ -15,15 +15,16 @@ struct SystemReference: Sendable, Equatable {
 }
 
 enum MemoryPressure: String, Sendable, Equatable {
-    case normal = "Bình thường"
-    case warning = "Cảnh báo"
-    case critical = "Nghiêm trọng"
+    case normal = "Normal"
+    case warning = "Warning"
+    case critical = "Critical"
 }
 
 struct SystemReadings: Sendable {
     let sampledAt: Date
     let totalCPU: MetricReading<Double>
     let pressure: MetricReading<MemoryPressure>
+    let memoryUsed: MetricReading<UInt64>
     let swapUsed: MetricReading<UInt64>
 }
 
@@ -32,6 +33,24 @@ struct OverviewSnapshot: Sendable {
     let reference: SystemReference
     let apps: [AppUsage]?
     let appsSampledAt: Date?
+    let workloads: WorkloadSnapshot?
+    let workloadsSampledAt: Date?
+
+    init(
+        system: SystemReadings?,
+        reference: SystemReference,
+        apps: [AppUsage]?,
+        appsSampledAt: Date?,
+        workloads: WorkloadSnapshot? = nil,
+        workloadsSampledAt: Date? = nil
+    ) {
+        self.system = system
+        self.reference = reference
+        self.apps = apps
+        self.appsSampledAt = appsSampledAt
+        self.workloads = workloads
+        self.workloadsSampledAt = workloadsSampledAt
+    }
 
     var totalCPU: MetricReading<Double>? { system?.totalCPU }
 }
