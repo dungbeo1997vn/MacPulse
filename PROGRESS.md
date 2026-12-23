@@ -13,6 +13,12 @@
 - Nguyên nhân: cache icon của Finder/LaunchServices cho đúng đường dẫn `build/Release` (bản ở đường dẫn này trước khi gắn asset catalog chưa có icon; các bản tạm thời lại nằm ở path khác nên hiện đúng). Đã chạy `lsregister -f -R -trusted` + `touch` bundle; probe `NSWorkspace.icon(forFile:)` sau đó trả về đúng icon MacPulse thật.
 - **Chưa làm:** chưa đối chiếu lại trong Finder sau khi mở lại thư mục Products; nếu vẫn trắng thì relaunch Finder hoặc chuyển app sang đường dẫn mới (`/Applications`) sẽ hết cache cũ.
 
+## 2026-12-23 · Phát hành Release v1.0.0 trên GitHub (Sparkle feed thật)
+
+- Đã tạo Release `v1.0.0` (`MacPulse 1.0 (build 13)`, không phải prerelease) trên `dungbeo1997vn/MacPulse` bằng GitHub API với credential đã đăng nhập trong máy, upload `MacPulse-1.0-13.dmg` (3.386.863 bytes) và `appcast.xml` (877 bytes).
+- Kiểm chứng đầu-cuối không cần đăng nhập: `SUFeedURL` (`releases/latest/download/appcast.xml`) tải về appcast có SHA-256 giống hệt bản local, chứa `sparkle:version=13`; URL enclosure DMG trả 200 đúng kích thước. Các bản cài build 13 từ đó tự kiểm tra được cập nhật qua GitHub Releases.
+- **Chưa kiểm chứng** luồng cài đặt tự động trong app (tải → thay bundle → mở lại) bằng cách bấm chạy thật trên máy người dùng cuối; feed và enclosure đã đúng định dạng Sparkle.
+
 ## 2026-12-23 · Chuẩn bị push GitHub cá nhân: đổi identity commit, chưa push
 
 - Repo `dungbeo1997vn/MacPulse` trên GitHub đang trống (chưa có commit nào, đã xác minh bằng API và `git ls-remote`). Các commit local trước đó mang author/committer là email công việc cũ nên không thể push nguyên trạng.
