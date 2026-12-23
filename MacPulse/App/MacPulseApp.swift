@@ -1,10 +1,23 @@
 import AppKit
 import Combine
+import Sparkle
 import SwiftUI
 
 @main
 struct MacPulseApp: App {
     @State private var model = OverviewModel()
+    // Sparkle giữ đối tượng sống cả vòng đời app; không khởi động khi
+    // chạy dưới test host để test không chạm mạng/không hiện UI cập nhật.
+    @State private var updaterController: SPUStandardUpdaterController = MacPulseApp.makeUpdaterController()
+
+    private static func makeUpdaterController() -> SPUStandardUpdaterController {
+        let startUpdater = ProcessInfo.processInfo.environment["XCTestBundlePath"] == nil
+        return SPUStandardUpdaterController(
+            startingUpdater: startUpdater,
+            updaterDelegate: nil,
+            userDriverDelegate: nil
+        )
+    }
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -35,7 +48,7 @@ struct MacPulseApp: App {
         // Menu bar luôn hiện khi app chạy; vòng lấy mẫu gắn vào label ở đây
         // để vẫn cập nhật kể cả khi cửa sổ chính đã đóng.
         MenuBarExtra {
-            MenuBarContent(model: model)
+            MenuBarContent(model: model, updaterController: updaterController)
         } label: {
             MenuBarLabel(model: model)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in

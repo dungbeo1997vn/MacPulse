@@ -1,4 +1,5 @@
 import AppKit
+import Sparkle
 import SwiftUI
 
 /// Chuỗi ngắn cho menu bar, suy từ cùng `OverviewSnapshot` với cửa sổ chính.
@@ -196,6 +197,7 @@ struct MenuBarLabel: View {
 /// Popover khi bấm vào mục menu bar: chi tiết hệ thống + mở cửa sổ chính/thoát.
 struct MenuBarContent: View {
     let model: OverviewModel
+    let updaterController: SPUStandardUpdaterController
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openWindow) private var openWindow
 
@@ -205,6 +207,7 @@ struct MenuBarContent: View {
             Divider()
             rows
             Divider()
+            checkForUpdatesButton
             actions
         }
         .padding(14)
@@ -259,6 +262,14 @@ struct MenuBarContent: View {
                     .lineLimit(1)
             }
         }
+    }
+
+    private var checkForUpdatesButton: some View {
+        Button("Check for Updates…") {
+            updaterController.checkForUpdates(nil)
+        }
+        .font(.macPulse(size: 12, weight: .medium))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var actions: some View {
