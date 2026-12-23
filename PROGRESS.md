@@ -13,6 +13,11 @@
 - Nguyên nhân: cache icon của Finder/LaunchServices cho đúng đường dẫn `build/Release` (bản ở đường dẫn này trước khi gắn asset catalog chưa có icon; các bản tạm thời lại nằm ở path khác nên hiện đúng). Đã chạy `lsregister -f -R -trusted` + `touch` bundle; probe `NSWorkspace.icon(forFile:)` sau đó trả về đúng icon MacPulse thật.
 - **Chưa làm:** chưa đối chiếu lại trong Finder sau khi mở lại thư mục Products; nếu vẫn trắng thì relaunch Finder hoặc chuyển app sang đường dẫn mới (`/Applications`) sẽ hết cache cũ.
 
+## 2026-12-23 · DMG build 15 để mở thử trực tiếp từ DMG (bản tự ký)
+
+- Build lại Release từ source hiện tại sau khi nâng `CURRENT_PROJECT_VERSION` 14 → 15; bundle ký bằng chứng chỉ tự ký thống nhất (`Authority=MacPulse Self Signed` trên app), `codesign --verify --deep --strict` hợp lệ. Đóng `build/MacPulse-1.0-15.dmg` (3,2 MB), mount kiểm tra build 15/ký hợp lệ.
+- Chạy vòng tái hiện translocation tự động với app build 15: `open` bị Gatekeeper chặn trước khi tiến trình khởi động (không phát sinh crash report mới) — khác với crash dyld của build 13; vòng tự động không phân biệt được bước trust Gatekeeper bằng thao tác chuột của người dùng. Release trên GitHub hiện vẫn phục vụ DMG build 14; chỉ thay asset sang bản 15 sau khi người dùng mở thử trực tiếp từ DMG và xác nhận app lên được.
+
 ## 2026-12-23 · Sửa crash mở từ DMG ở build 13/14: ký tự ký thống nhất toàn bundle + DMG build 14
 
 - **Triệu chứng:** cài từ DMG rồi mở app báo lỗi hệ thống. Crash report cùng máy ghi dyld dừng ngay khi khởi động: nạp `Sparkle.framework` bị từ chối vì "different Team IDs" dưới App Translocation (app mở trực tiếp từ DMG đã tải về + đã trust Gatekeeper).
