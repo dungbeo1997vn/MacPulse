@@ -13,6 +13,14 @@
 - Nguyên nhân: cache icon của Finder/LaunchServices cho đúng đường dẫn `build/Release` (bản ở đường dẫn này trước khi gắn asset catalog chưa có icon; các bản tạm thời lại nằm ở path khác nên hiện đúng). Đã chạy `lsregister -f -R -trusted` + `touch` bundle; probe `NSWorkspace.icon(forFile:)` sau đó trả về đúng icon MacPulse thật.
 - **Chưa làm:** chưa đối chiếu lại trong Finder sau khi mở lại thư mục Products; nếu vẫn trắng thì relaunch Finder hoặc chuyển app sang đường dẫn mới (`/Applications`) sẽ hết cache cũ.
 
+## 2026-12-23 · Sửa crash mở từ DMG ở build 13/14: ký tự ký thống nhất toàn bundle + DMG build 14
+
+- **Triệu chứng:** cài từ DMG rồi mở app báo lỗi hệ thống. Crash report cùng máy ghi dyld dừng ngay khi khởi động: nạp `Sparkle.framework` bị từ chối vì "different Team IDs" dưới App Translocation (app mở trực tiếp từ DMG đã tải về + đã trust Gatekeeper).
+- **Đã thử và không đủ:** tắt library validation bằng build setting (không nhúng entitlement khi ký ad-hoc thủ công), thêm entitlement `disable-library-validation` tường minh, và tắt hẳn hardened runtime bằng override — cả ba vẫn crash đúng lỗi dyld cũ trong vòng tái hiện (DMG có quarantine, mở từ volume read-only). Mọi thành phần đều ad-hoc không Team ID; dưới translocation dyld suy ra team khác nhau giữa app và framework nên chỉ khớp khi cả bundle dùng chung một identity có Team.
+- **Thay đổi:** tạo chứng chỉ tự ký "MacPulse Self Signed" (OU=MacPulse) trong login keychain, ký Release (app + Sparkle + helper/XPC đều cùng identity này), Debug giữ nguyên ad-hoc. Chứng chỉ hết hạn 10 năm; bản sao khóa nằm ngoài repo tại `~/Desktop/macpulse-selfsign/` (cần chuyển vào password manager). Khi có Developer ID thật, đổi identity một lần và người dùng cài lại thủ công một lần.
+- **Kiểm chứng:** vòng tái hiện translocation với bản tự ký: app sống sau 4 giây, không có crash report mới (trước đó bản 13 chết kèm report dyld). Test Debug xanh (`** TEST SUCCEEDED **`). Đóng DMG build 14, thay toàn bộ asset trên Release `v1.0.0` (xóa DMG 13 + appcast cũ, upload DMG 14 + appcast mới ký EdDSA), feed công khai tải về appcast build 14 trùng SHA-256 bản local, enclosure trả 200 đúng kích thước. Lần thử mở DMG 14 bằng `open` tự động bị Gatekeeper chặn trước khi chạy (không có crash report) nên bước xác nhận cuối là người dùng mở trực tiếp từ DMG như lần crash trước.
+- **Giới hạn:** app vẫn chưa notarize nên người nhận vẫn cần trust Gatekeeper lần đầu; mở trực tiếp từ DMG (translocated, read-only) sẽ không tự cài được bản cập nhật — Sparkle sẽ yêu cầu chuyển app vào `/Applications` như thông lệ.
+
 ## 2026-12-23 · Phát hành Release v1.0.0 trên GitHub (Sparkle feed thật)
 
 - Đã tạo Release `v1.0.0` (`MacPulse 1.0 (build 13)`, không phải prerelease) trên `dungbeo1997vn/MacPulse` bằng GitHub API với credential đã đăng nhập trong máy, upload `MacPulse-1.0-13.dmg` (3.386.863 bytes) và `appcast.xml` (877 bytes).
