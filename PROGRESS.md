@@ -18,7 +18,7 @@
 - Repo `dungbeo1997vn/MacPulse` trên GitHub đang trống (chưa có commit nào, đã xác minh bằng API và `git ls-remote`). Các commit local trước đó mang author/committer là email công việc cũ nên không thể push nguyên trạng.
 - Đã đặt identity của repo này thành tài khoản cá nhân, commit phần Sparkle còn treo, rồi viết lại author/committer của các commit cũ sang identity cá nhân bằng `git filter-branch` (chỉ thay các commit thuộc email cũ; commit gốc `dev@macpulse.local` giữ nguyên), xóa `refs/original`, expire reflog và `gc --prune=now`.
 - Kiểm chứng sau viết lại: mọi commit chỉ còn hai email `dungbeo1997vn@gmail.com` và `dev@macpulse.local`; tìm toàn bộ lịch sử patch không còn chuỗi email công việc cũ. Remote vẫn trống ở thời điểm ghi.
-- **Chưa push:** máy chưa có credential GitHub cho tài khoản cá nhân trong keychain nên không push thay người dùng được; bước còn lại là người dùng tự `git push origin master` bằng đăng nhập của tài khoản cá nhân, sau đó tạo Release `v1.0.0` và upload DMG build 13 + appcast như đã chuẩn bị.
+- **Đã push và kiểm chứng:** người dùng đã đăng nhập tài khoản cá nhân và push `master` lên `dungbeo1997vn/MacPulse`. Kiểm tra lại bằng `git ls-remote` và GitHub API: remote `master` trùng HEAD local, credential lưu trong keychain thuộc tài khoản cá nhân, toàn bộ commit trên GitHub chỉ mang email cá nhân và `dev@macpulse.local` ở commit gốc — không có email công việc cũ. Bước còn lại: tạo Release `v1.0.0` và upload DMG build 13 + appcast như đã chuẩn bị.
 
 ## 2026-12-23 · Feed URL thật qua GitHub Releases (dungbeo1997vn/MacPulse) + DMG build 13
 
