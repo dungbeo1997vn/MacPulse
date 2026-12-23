@@ -13,6 +13,13 @@
 - Nguyên nhân: cache icon của Finder/LaunchServices cho đúng đường dẫn `build/Release` (bản ở đường dẫn này trước khi gắn asset catalog chưa có icon; các bản tạm thời lại nằm ở path khác nên hiện đúng). Đã chạy `lsregister -f -R -trusted` + `touch` bundle; probe `NSWorkspace.icon(forFile:)` sau đó trả về đúng icon MacPulse thật.
 - **Chưa làm:** chưa đối chiếu lại trong Finder sau khi mở lại thư mục Products; nếu vẫn trắng thì relaunch Finder hoặc chuyển app sang đường dẫn mới (`/Applications`) sẽ hết cache cũ.
 
+## 2026-12-23 · Chốt ký Release bằng Apple Development cá nhân (Team ID thật) + phát hành build 16
+
+- Người dùng mở thử DMG build 15 ký team và app lên được — xác nhận nguyên nhân crash cũ: cert tự ký không nhúng Team ID (`TeamIdentifier=not set`) nên vẫn lệch team dưới translocation; chứng chỉ Apple Development cá nhân (Team ID `MM886KU7BH`) nhúng team thật lên mọi thành phần (`Authority` + `TeamIdentifier` đã kiểm chứng trên app và Sparkle.framework).
+- Cố định vào project: Release ký bằng cert cá nhân đó (Debug giữ ad-hoc), nâng build 15 → 16. Giấy chứng nhận tự ký do đó không còn dùng cho bản phát hành (backup vẫn ở `~/Desktop/macpulse-selfsign/` ngoài repo); khi có Developer ID cùng team thì thay identity mà không phá chuỗi cập nhật.
+- Đã thay asset trên Release `v1.0.0`: xóa DMG 14/appcast cũ, upload `MacPulse-1.0-16.dmg` (3,2 MB) + appcast build 16 ký EdDSA. Kiểm chứng feed công khai tải về đúng appcast local (SHA-256 trùng), enclosure trả 200 đúng kích thước; app build 16 mở trực tiếp tại chỗ chạy bình thường. Nút kiểm tra cập nhật nằm trong popover menu bar (`Check for Updates…`); app phải nằm trong `/Applications` (không chạy từ DMG-translocated) để Sparkle cài được bản mới.
+- **Chưa kiểm chứng** luồng Sparkle cài đặt thật đầu-cuối (tải → thay bundle → mở lại) trên máy người dùng cuối; các bản cài build ≤14 ký khác identity cần cài đè DMG 16 một lần.
+
 ## 2026-12-23 · DMG build 15 để mở thử trực tiếp từ DMG (bản tự ký)
 
 - Build lại Release từ source hiện tại sau khi nâng `CURRENT_PROJECT_VERSION` 14 → 15; bundle ký bằng chứng chỉ tự ký thống nhất (`Authority=MacPulse Self Signed` trên app), `codesign --verify --deep --strict` hợp lệ. Đóng `build/MacPulse-1.0-15.dmg` (3,2 MB), mount kiểm tra build 15/ký hợp lệ.
