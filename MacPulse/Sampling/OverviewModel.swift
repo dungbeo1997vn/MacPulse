@@ -53,6 +53,9 @@ final class OverviewModel {
     /// Đặt lại khi đổi màn để lượt quét kế tiếp lấy workload mới ngay.
     private var forceNextWorkloadSample = false
     private var historyBuffer = SystemHistoryBuffer()
+    private let savedSessionStore: SavedSessionStore
+    /// Snapshot phiên đã lưu trên đĩa, mới nhất trước (nạp khi mở Settings).
+    private(set) var savedSessions: [SavedSession] = []
     private var alertEngine = AlertEngine()
     private var cachedCatalogEntries: [(application: NSRunningApplication, metadata: RunningAppMetadata)] = []
     private var catalogFetchedAt: ContinuousClock.Instant?
@@ -95,6 +98,37 @@ final class OverviewModel {
     /// Số liệu quanh mốc đang chọn; `nil` khi mốc rơi vào gap/ngoài cửa sổ giữ.
     var selectedMarkDetail: SessionMarkDetail? {
         selectedMark.flatMap { SessionMarkLookup.detail(near: $0.date, in: historySamples) }
+    }
+
+    // MARK: - Phiên đã lưu (M4b snapshot)
+
+    func refreshSavedSessions() {
+        savedSessions = savedSessionStore.list()
+    }
+
+    /// Lưu snapshot cửa sổ lịch sử hiện tại + mốc xuống đĩa. Trả `nil` khi
+    /// chưa có mẫu nào hoặc ghi lỗi (không chặn đường live).
+    @discardableResult
+    func saveCurrentSession(name: String? = nil, now: Date = Date()) -> SavedSession? {
+        guard !historySamples.isEmpty else { return nil }
+        let session = SavedSession.snapshot(
+            name: name ?? "Session \(OverviewFormat.time(now))",
+            samples: historySamples,
+            marks: sessionMarks,
+            createdAt: now
+        )
+        do {
+            try savedSessionStore.save(session)
+        } catch {
+            return nil
+        }
+        refreshSavedSessions()
+        return session
+    }
+
+    func deleteSavedSession(id: UUID) {
+        try? savedSessionStore.delete(id: id)
+        refreshSavedSessions()
     }
 
     /// Nhịp hiệu lực: ở background giãn tối thiểu 10 giây để app thật nhẹ khi không nhìn.
@@ -152,8 +186,10 @@ final class OverviewModel {
     init(
         refreshInterval: Duration = .seconds(2),
         forceQuit: ForceQuitService = .live,
-        monitorSettings: MonitorSettings? = nil
+        monitorSettings: MonitorSettings? = nil,
+        savedSessionStore: SavedSessionStore = .live
     ) {
+        self.savedSessionStore = savedSessionStore
         self.forceQuit = forceQuit
         if let monitorSettings {
             self.monitorSettings = monitorSettings

@@ -151,6 +151,8 @@ struct SessionMarksBar: View {
     let selectedMark: SessionMark?
     let detail: SessionMarkDetail?
     let palette: OverviewPalette
+    /// `false` khi xem phiên đã lưu: ẩn nút thêm/xoá mốc, chỉ chọn để xem.
+    var allowsEditing = true
     let onAdd: (String) -> Void
     let onSelect: (SessionMark.ID) -> Void
     let onDelete: (SessionMark.ID) -> Void
@@ -163,6 +165,7 @@ struct SessionMarksBar: View {
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 6)
+                if allowsEditing {
                 Menu {
                     ForEach(SessionMark.Preset.allCases, id: \.self) { preset in
                         Button(preset.rawValue) { onAdd(preset.rawValue) }
@@ -177,6 +180,7 @@ struct SessionMarksBar: View {
                 }
                 .menuStyle(.borderlessButton)
                 .accessibilityLabel("Add session mark")
+                }
             }
 
             if marks.isEmpty {
@@ -238,11 +242,13 @@ struct SessionMarksBar: View {
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 6)
-                Button("Delete") { onDelete(mark.id) }
-                    .font(.macPulse(size: 11.5, weight: .semibold))
-                    .foregroundStyle(palette.critical)
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Delete mark \(mark.label)")
+                if allowsEditing {
+                    Button("Delete") { onDelete(mark.id) }
+                        .font(.macPulse(size: 11.5, weight: .semibold))
+                        .foregroundStyle(palette.critical)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Delete mark \(mark.label)")
+                }
             }
             if let detail {
                 detailRow("Sample", OverviewFormat.time(detail.sampleDate))

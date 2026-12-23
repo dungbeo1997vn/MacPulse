@@ -7,7 +7,7 @@
 | `Overview` | 1240 × 820 | Đã dựng metrics, danh sách Running applications, chart `System activity · Last 5 min` (CPU busy) và alert banner; fan speed thuộc P2. Board còn vẽ bảng `Top workloads` nhưng code đã bỏ section này khỏi mọi layout (xem mục Top workloads ở dưới) |
 | `Workloads` | 1240 × 820 | Đã dựng màn Workloads dạng card nhóm + cây tiến trình; chart `Xcode CPU share · Last 5 min` chưa dựng (lùi sau M4) |
 | `Alerts` | 1240 × 820 | Đã dựng ở M4: đợt mới nhất, chart quanh đợt, contributors, notification threshold, danh sách đợt gần đây |
-| `Settings` | 1240 × 820 | Đã dựng ở M4 (sampling, history window, toggle ngưỡng, macOS notifications opt-in); không có hàng fan speed (P2) và hàng save sessions chỉ hiển thị `Off` (M4b) |
+| `Settings` | 1240 × 820 | Đã dựng ở M4 (sampling, history window, toggle ngưỡng, macOS notifications opt-in); không có hàng fan speed (P2); hàng Saved sessions (M4b, 2026-12-23) có nút lưu snapshot, danh sách phiên đã lưu và xem lại chỉ-đọc ngay trong Settings |
 | `Prototype · Force Quit menu` | 680 × 704 | Đã dựng menu Force Quit… trên dòng app GUI + alert xác nhận/kết quả |
 | `Overview · Small screen` | 380 × 560 | Đã dựng layout small |
 | `Overview · Ultra-small` | 280 × 256 | Đã dựng layout ultra-small |
@@ -86,6 +86,6 @@ Light mode dùng bộ token suy ra cùng ngữ nghĩa trong `OverviewPalette`; d
 
 - Design wide gộp app và workload vào bảng `Top workloads` (Xcode, iOS Simulator, Chrome, MacPulse) kèm số process/status. Code hiện tại **không** có section Top workloads ở Overview ở bất kỳ layout nào: section này đã bị bỏ theo phản hồi chạy thật (chiếm chiều cao của danh sách ứng dụng), file `TopWorkloadsSection.swift`, enum `WorkloadRanking` và test tương ứng đã xoá. Overview hiển thị danh sách Running applications (xếp hạng theo CPU/footprint); chi tiết nhóm Xcode/Simulator/VS Code/Codex/Shared/Unattributed xem ở màn Workloads. Đây là khác biệt có chủ ý giữa board và code, không phải thiếu sót chưa dựng.
 - Chart `System activity · Last 5 min` và alert banner `See Alerts` đã dựng ở M4, chỉ vẽ đường CPU busy (theo phản hồi người dùng, không vẽ đường RAM used trên chart dù số RAM used vẫn hiển thị ở thẻ Memory). Chart `Xcode CPU share · Last 5 min`, fan speed thuộc P2/lùi sau M4. Dưới chart ở wide/compact có thanh Session marks (đặt/chọn/xoá mốc, panel số liệu quanh mốc) dựng 2026-12-23 theo pattern card sẵn có, chưa có board Penpot riêng.
-- Màn **Alerts** và **Settings** đã dựng ở M4. History/saved sessions trên đĩa tách sang M4b; Settings chỉ hiển thị hàng thông tin `Saved sessions: Off`.
+- Màn **Alerts** và **Settings** đã dựng ở M4. Saved sessions (M4b snapshot, 2026-12-23) quản lý trong Settings: lưu cửa sổ history + mốc hiện tại thành JSON cục bộ, mở xem chart/mốc chỉ-đọc, xoá; chưa ghi liên tục.
 - Workloads code giữ coverage/confidence/reason và cây mở rộng theo yêu cầu M3; design board chỉ thể hiện bảng phẳng `Processes in Xcode` + `Shared processes`.
 - Design dùng window chrome tự vẽ; app dùng title bar chuẩn macOS.

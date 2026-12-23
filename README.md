@@ -53,7 +53,7 @@ xcodebuild test \
 - No telemetry. The only network use is Sparkle checking this repository's Releases for updates, after the permission prompt shown on second launch (declining disables automatic checks; manual checks remain available).
 - Minimal metadata only: no full argv, environment, working directory, project contents, prompts, credentials, or Keychain data; no raw paths in snapshots, history, or logs.
 - Force Quit is the only mutating action, is manual and per-app, and requires confirmation.
-- History stays in memory for the current run. Saved sessions on disk are planned as a separate opt-in step (M4b) and are not included yet.
+- History stays in memory for the current run unless you explicitly save a session snapshot: **Save current session** in Settings writes the current history window and marks to a local JSON file (Application Support/MacPulse/SavedSessions, newest 50 kept) that you can reopen or delete in the app. No continuous recording.
 - macOS notifications are off by default and only requested when you enable them in Settings.
 
 ## Known limitations

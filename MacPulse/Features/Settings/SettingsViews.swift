@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// Màn Settings theo board Penpot (không có hàng fan speed trong M4 — thuộc P2,
-/// và không có nút lưu session vì saved sessions tách sang M4b).
+/// Màn Settings theo board Penpot; saved sessions (M4b) gồm lưu snapshot
+/// phiên hiện tại xuống đĩa cục bộ, xem lại và xoá.
 struct SettingsContentView: View {
     let model: OverviewModel
     let mode: OverviewLayoutMode
     let palette: OverviewPalette
     @State private var notificationPermissionDenied = false
+    @State private var expandedSessionID: UUID?
+    @State private var selectedSavedMarkID: SessionMark.ID?
 
     var body: some View {
         ScrollView(.vertical) {
@@ -23,6 +25,7 @@ struct SettingsContentView: View {
         }
         .scrollIndicators(.automatic)
         .background(palette.canvas)
+        .onAppear { model.refreshSavedSessions() }
     }
 
     private var titleRow: some View {
@@ -64,11 +67,7 @@ struct SettingsContentView: View {
                 }
             )
             divider
-            infoRow(
-                title: "Saved sessions",
-                value: "Off",
-                caption: "Saved sessions are planned as a separate opt-in step (M4b). History stays in memory for this run."
-            )
+            savedSessionsSection
         }
     }
 
@@ -134,6 +133,128 @@ struct SettingsContentView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(palette.border, lineWidth: 1)
         )
+    }
+
+    // MARK: - Phiên đã lưu (M4b snapshot)
+
+    private var savedSessionsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Text("Saved sessions")
+                    .font(.macPulse(size: 13, weight: .medium))
+                    .foregroundStyle(palette.textPrimary)
+                Spacer(minLength: 8)
+                Text("\(model.savedSessions.count) saved")
+                    .font(.macPulse(size: 12, weight: .semibold))
+                    .foregroundStyle(palette.textSecondary)
+            }
+            Text("Save a snapshot of the current history window and its marks to review later. Stored locally as JSON; nothing leaves this Mac.")
+                .font(.macPulse(size: 11, weight: .regular))
+                .foregroundStyle(palette.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Save current session") {
+                _ = model.saveCurrentSession()
+            }
+            .font(.macPulse(size: 12, weight: .semibold))
+            .buttonStyle(.bordered)
+            .tint(palette.accent)
+            .controlSize(.small)
+            .disabled(model.historySamples.isEmpty)
+            .accessibilityLabel("Save current session")
+
+            if model.savedSessions.isEmpty {
+                Text("No saved sessions yet.")
+                    .font(.macPulse(size: 11.5, weight: .regular))
+                    .foregroundStyle(palette.textSecondary)
+            } else {
+                ForEach(model.savedSessions) { session in
+                    savedSessionRow(session)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    private func savedSessionRow(_ session: SavedSession) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                expandedSessionID = expandedSessionID == session.id ? nil : session.id
+                selectedSavedMarkID = nil
+            } label: {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(session.name)
+                            .font(.macPulse(size: 12.5, weight: .semibold))
+                            .foregroundStyle(palette.textPrimary)
+                            .lineLimit(1)
+                        Text(sessionSubtitle(session))
+                            .font(.macPulse(size: 11, weight: .regular))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 6)
+                    Image(systemName: expandedSessionID == session.id ? "chevron.up" : "chevron.down")
+                        .font(.macPulse(size: 10, weight: .semibold))
+                        .foregroundStyle(palette.textSecondary)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Saved session \(session.name). \(sessionSubtitle(session))")
+
+            if expandedSessionID == session.id {
+                savedSessionPreview(session)
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func sessionSubtitle(_ session: SavedSession) -> String {
+        let range: String
+        if let first = session.samples.first?.date, let last = session.samples.last?.date {
+            range = "\(OverviewFormat.time(first))–\(OverviewFormat.time(last))"
+        } else {
+            range = OverviewFormat.time(session.createdAt)
+        }
+        return "\(range) · \(session.samples.count) samples · \(session.marks.count) marks"
+    }
+
+    @ViewBuilder
+    private func savedSessionPreview(_ session: SavedSession) -> some View {
+        let history = session.historySamples
+        let marks = session.sessionMarks
+        let selectedMark = marks.first { $0.id == selectedSavedMarkID }
+        let detail = selectedMark.flatMap { SessionMarkLookup.detail(near: $0.date, in: history) }
+        VStack(alignment: .leading, spacing: 8) {
+            SystemActivityChart(
+                samples: history,
+                palette: palette,
+                title: session.name,
+                marks: marks,
+                selectedMarkID: selectedSavedMarkID,
+                height: 100
+            )
+            SessionMarksBar(
+                marks: marks,
+                selectedMark: selectedMark,
+                detail: detail,
+                palette: palette,
+                allowsEditing: false,
+                onAdd: { _ in },
+                onSelect: { id in selectedSavedMarkID = selectedSavedMarkID == id ? nil : id },
+                onDelete: { _ in }
+            )
+            Button("Delete session") {
+                model.deleteSavedSession(id: session.id)
+                expandedSessionID = nil
+                selectedSavedMarkID = nil
+            }
+            .font(.macPulse(size: 12, weight: .semibold))
+            .foregroundStyle(palette.critical)
+            .buttonStyle(.plain)
+            .accessibilityLabel("Delete saved session \(session.name)")
+        }
     }
 
     // MARK: - Thành phần
@@ -215,26 +336,6 @@ struct SettingsContentView: View {
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 38)
-    }
-
-    private func infoRow(title: String, value: String, caption: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 10) {
-                Text(title)
-                    .font(.macPulse(size: 13, weight: .medium))
-                    .foregroundStyle(palette.textPrimary)
-                Spacer(minLength: 8)
-                Text(value)
-                    .font(.macPulse(size: 12, weight: .semibold))
-                    .foregroundStyle(palette.textSecondary)
-            }
-            Text(caption)
-                .font(.macPulse(size: 11, weight: .regular))
-                .foregroundStyle(palette.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
     }
 
     // MARK: - Bindings

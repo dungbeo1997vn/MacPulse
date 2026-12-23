@@ -7,6 +7,12 @@
 
 - Người dùng đồng ý kết thúc POC ban đầu. Đã khảo sát tính năng liên quan và thêm đề xuất xem chi tiết đợt tải cao vào kế hoạch. Việc triển khai app và những kiểm chứng sâu hơn nằm ở các mốc tương ứng.
 
+## 2026-12-23 · M4b lát cắt snapshot: lưu phiên JSON, xem lại và xoá trong Settings
+
+- Thêm `SavedSessionStore` + DTO (`SavedSession` schemaVersion 1): snapshot gồm toàn bộ cửa sổ `historySamples` hiện tại (CPU, pressure, RAM/swap, workload, RPM, nhiệt, CPU °C) và `sessionMarks`, ghi một file JSON nguyên tử vào `Application Support/MacPulse/SavedSessions`, giữ tối đa 50 phiên mới nhất (prune khi lưu). Đọc lại dựng `HistorySample` với instant monotonic suy từ ngày thật; file hỏng/schema mới hơn bị bỏ qua. `OverviewModel.saveCurrentSession()` trả nil khi chưa có mẫu/ghi lỗi (không chặn live), `refreshSavedSessions()` nạp danh sách khi mở Settings.
+- UI: hàng `Saved sessions: Off` cũ trong Monitoring được thay bằng mục cùng tên có nút **Save current session** (disable khi chưa có mẫu), số phiên đã lưu và danh sách mở rộng: biểu đồ của phiên + thanh mốc chỉ-đọc (`SessionMarksBar.allowsEditing = false`, chọn mốc xem chi tiết như bản live) và nút **Delete session**. Chưa ghi liên tục theo thời gian thực, chưa SQLite/GRDB, chưa retention theo ngày.
+- Kiểm chứng: `xcodebuild test` → `** TEST SUCCEEDED **` gồm `SavedSessionStoreTests` (round-trip save/list/reload gồm workload/RPM/nhiệt/°C/mốc, xoá đúng phiên, prune giữ 50 mới nhất, thư mục trống rỗng). Chưa đối chiếu trực quan trong Settings bằng app đang chạy ở lượt này.
+
 ## 2026-12-23 · Mốc Đánh dấu phiên build/debug (wide/compact, lưu RAM)
 
 - Thêm `SessionMark` + `SessionMarkDetail`/`SessionMarkLookup`: đặt mốc tại mẫu mới nhất với nhãn dựng sẵn (`Build started`/`Build finished`/`Mark`), tối đa 50 mốc; lookup lấy mẫu gần nhất trong cùng đoạn trong dung sai 10 giây, mốc nằm qua gap khác đoạn/ngoài cửa sổ giữ/quá dung sai trả `nil` (UI báo không có mẫu, không nội suy). Workload quanh mốc ưu tiên CPU lớn nhất, thiếu hết CPU thì footprint lớn nhất.
