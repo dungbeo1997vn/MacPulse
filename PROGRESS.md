@@ -7,6 +7,14 @@
 
 - Người dùng đồng ý kết thúc POC ban đầu. Đã khảo sát tính năng liên quan và thêm đề xuất xem chi tiết đợt tải cao vào kế hoạch. Việc triển khai app và những kiểm chứng sâu hơn nằm ở các mốc tương ứng.
 
+## 2026-12-23 · Kiểm chứng phát hành build 17: đo hiệu năng Release + DMG/appcast/Sparkle feed
+
+- Tăng `CURRENT_PROJECT_VERSION` 16 → 17 cả 4 cấu hình; build Release vào DerivedData riêng `build/Release17` → `** BUILD SUCCEEDED **`, bundle `1.0 (17)`, ký Apple Development (Team ID `MM886KU7BH` như build 16), `codesign --verify --deep --strict` hợp lệ. Test suite ở source tương ứng (trước bump) đã xanh ở các lượt trước.
+- **Đo hiệu năng (rút gọn giao thức, chưa chạy đủ 10 phút/mode + 30 phút growth):** chạy bản Release, lấy mẫu CPU time/RSS mỗi 5 giây cho PID của app: idle foreground 120 giây (bỏ mẫu đầu) trung bình **4,69% một logical core** (max 6,20%), RSS trung bình **99,8 MB** (max 106,2 MB); idle background 120 giây trung bình **4,49%** (max 6,00%), RSS 99,8 MB. Đối chiếu ngân sách `PLANS.md`: **chưa đạt CPU** (<1% background, <3% foreground), RSS sát ngưỡng <100 MB — ghi nhận là việc tối ưu riêng sau, không coi là đã đạt.
+- Đóng `build/MacPulse-1.0-17.dmg` (3,6 MB): `hdiutil verify` hợp lệ, mount kiểm tra app build 17 + feed URL đúng + codesign hợp lệ. Sinh appcast build 17 ký EdDSA (`sparkle:version=17`); giữ backup asset build 16 tại `build/updates/build16-backup/` (ngoài git) để rollback nhanh.
+- Phát hành: thay toàn bộ asset trên Release `v1.0.0` (xoá DMG 16/appcast cũ, upload DMG 17 + appcast 17, đổi tên `MacPulse 1.0 (build 17)` kèm ghi chú). Kiểm chứng không cần đăng nhập: appcast qua `releases/latest/download` trùng SHA-256 bản local, enclosure trả 200 đúng dung lượng.
+- **Chưa kiểm chứng:** luồng Sparkle cài đặt thật trong app (tải → thay bundle → mở lại) trên bản cài build 16 ở `/Applications` — cần người dùng bấm **Check for Updates…** trong popover menu bar của bản đã cài; chưa đối chiếu trực quan toàn bộ UI mới (thẻ Thermal/°C, thanh mốc, Saved sessions) trên bản Release 17. Chưa gửi thư mục `build/` lên git (vẫn bị ignore như trước).
+
 ## 2026-12-23 · M4b lát cắt snapshot: lưu phiên JSON, xem lại và xoá trong Settings
 
 - Thêm `SavedSessionStore` + DTO (`SavedSession` schemaVersion 1): snapshot gồm toàn bộ cửa sổ `historySamples` hiện tại (CPU, pressure, RAM/swap, workload, RPM, nhiệt, CPU °C) và `sessionMarks`, ghi một file JSON nguyên tử vào `Application Support/MacPulse/SavedSessions`, giữ tối đa 50 phiên mới nhất (prune khi lưu). Đọc lại dựng `HistorySample` với instant monotonic suy từ ngày thật; file hỏng/schema mới hơn bị bỏ qua. `OverviewModel.saveCurrentSession()` trả nil khi chưa có mẫu/ghi lỗi (không chặn live), `refreshSavedSessions()` nạp danh sách khi mở Settings.
