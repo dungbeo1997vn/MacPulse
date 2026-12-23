@@ -13,6 +13,13 @@
 - Nguyên nhân: cache icon của Finder/LaunchServices cho đúng đường dẫn `build/Release` (bản ở đường dẫn này trước khi gắn asset catalog chưa có icon; các bản tạm thời lại nằm ở path khác nên hiện đúng). Đã chạy `lsregister -f -R -trusted` + `touch` bundle; probe `NSWorkspace.icon(forFile:)` sau đó trả về đúng icon MacPulse thật.
 - **Chưa làm:** chưa đối chiếu lại trong Finder sau khi mở lại thư mục Products; nếu vẫn trắng thì relaunch Finder hoặc chuyển app sang đường dẫn mới (`/Applications`) sẽ hết cache cũ.
 
+## 2026-12-23 · Chuẩn bị push GitHub cá nhân: đổi identity commit, chưa push
+
+- Repo `dungbeo1997vn/MacPulse` trên GitHub đang trống (chưa có commit nào, đã xác minh bằng API và `git ls-remote`). Các commit local trước đó mang author/committer là email công việc cũ nên không thể push nguyên trạng.
+- Đã đặt identity của repo này thành tài khoản cá nhân, commit phần Sparkle còn treo, rồi viết lại author/committer của các commit cũ sang identity cá nhân bằng `git filter-branch` (chỉ thay các commit thuộc email cũ; commit gốc `dev@macpulse.local` giữ nguyên), xóa `refs/original`, expire reflog và `gc --prune=now`.
+- Kiểm chứng sau viết lại: mọi commit chỉ còn hai email `dungbeo1997vn@gmail.com` và `dev@macpulse.local`; tìm toàn bộ lịch sử patch không còn chuỗi email công việc cũ. Remote vẫn trống ở thời điểm ghi.
+- **Chưa push:** máy chưa có credential GitHub cho tài khoản cá nhân trong keychain nên không push thay người dùng được; bước còn lại là người dùng tự `git push origin master` bằng đăng nhập của tài khoản cá nhân, sau đó tạo Release `v1.0.0` và upload DMG build 13 + appcast như đã chuẩn bị.
+
 ## 2026-12-23 · Feed URL thật qua GitHub Releases (dungbeo1997vn/MacPulse) + DMG build 13
 
 - Tài khoản GitHub cá nhân `dungbeo1997vn` tồn tại (0 public repo, repo `MacPulse` chưa được tạo); đã gắn remote `origin` = `https://github.com/dungbeo1997vn/MacPulse.git` cho project. Đổi `SUFeedURL` từ placeholder sang `https://github.com/dungbeo1997vn/MacPulse/releases/latest/download/appcast.xml`, nâng build 12 → 13.
