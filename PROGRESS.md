@@ -13,6 +13,12 @@
 - Nguyên nhân: cache icon của Finder/LaunchServices cho đúng đường dẫn `build/Release` (bản ở đường dẫn này trước khi gắn asset catalog chưa có icon; các bản tạm thời lại nằm ở path khác nên hiện đúng). Đã chạy `lsregister -f -R -trusted` + `touch` bundle; probe `NSWorkspace.icon(forFile:)` sau đó trả về đúng icon MacPulse thật.
 - **Chưa làm:** chưa đối chiếu lại trong Finder sau khi mở lại thư mục Products; nếu vẫn trắng thì relaunch Finder hoặc chuyển app sang đường dẫn mới (`/Applications`) sẽ hết cache cũ.
 
+## 2026-12-23 · Thêm LICENSE MIT + ảnh social preview 1280×640
+
+- Thêm file `LICENSE` MIT (bản quyền 2026 Dung Nguyen) ở root repo và sửa mục License trong README thành MIT; GitHub API đã nhận diện license là MIT. Commit/push bằng identity cá nhân như các commit trước.
+- Vẽ ảnh social preview 1280×640 từ icon app + palette/typography Inter của project (nền tối, tên MacPulse, tagline, đường pulse, chip tính năng) lưu tại `build/social-preview-1280x640.png`. GitHub không có API upload social preview nên việc gắn ảnh phải làm thủ công trong Settings → Social preview → Edit (tải file này lên).
+- **Chưa làm:** chưa upload social preview (cần thao tác web UI của người dùng); homepage vẫn để trống vì chưa có website.
+
 ## 2026-12-23 · Hoàn thiện trang GitHub (description/topics/release notes/README)
 
 - Repo trước đó trống description/topics, Release còn mang tên build 13, README chưa nhắc menu bar/Sparkle/fan mọi layout và còn ghi "no network use"/"no DMG yet". Đã cập nhật: description + 12 topics qua API; đổi tên Release thành `MacPulse 1.0 (build 16)` với ghi chú cài đặt/Gatekeeper/yêu cầu đúng thực tế; sửa README (mục Install dùng link Releases, menu bar + fan mọi layout + auto-update, network chỉ còn Sparkle check sau khi được hỏi quyền, macOS 14 đã kiểm chứng trên máy 14 và 26.7.3). Commit và push README, kiểm chứng lại bằng API công khai (lúc đầu bản đọc cũ do cache CDN 60 giây).
