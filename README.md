@@ -68,4 +68,4 @@ xcodebuild test \
 
 ## License
 
-To be confirmed by the maintainer. No license has been chosen yet.
+MIT — see [LICENSE](LICENSE). UI font Inter is under SIL Open Font License 1.1 (see Credits).
