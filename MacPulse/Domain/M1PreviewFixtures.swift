@@ -28,7 +28,9 @@ enum M1PreviewFixtures {
                 fans: [
                     .available(2_321, unit: FanSpeedReader.unit, source: FanSpeedReader.source, capturedAt: now),
                     .available(2_521, unit: FanSpeedReader.unit, source: FanSpeedReader.source, capturedAt: now)
-                ]
+                ],
+                thermal: .available(.fair, unit: ThermalStateReader.unit, source: ThermalStateReader.source, capturedAt: now),
+                cpuTemperature: .available(56.4, unit: FanSpeedReader.temperatureUnit, source: FanSpeedReader.source, capturedAt: now)
             ),
             reference: reference,
             apps: apps,
@@ -53,7 +55,9 @@ enum M1PreviewFixtures {
                 fans: [
                     .unavailable(.notCollected, unit: FanSpeedReader.unit, source: FanSpeedReader.source),
                     .unavailable(.notCollected, unit: FanSpeedReader.unit, source: FanSpeedReader.source)
-                ]
+                ],
+                thermal: .unavailable(.notCollected, unit: ThermalStateReader.unit, source: ThermalStateReader.source),
+                cpuTemperature: .unavailable(.notCollected, unit: FanSpeedReader.temperatureUnit, source: FanSpeedReader.source)
             ),
             reference: reference,
             apps: apps,

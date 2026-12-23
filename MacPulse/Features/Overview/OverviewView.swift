@@ -363,8 +363,9 @@ struct OverviewContentView: View {
         VStack(alignment: .leading, spacing: mode.isWide ? 16 : 12) {
             OverviewTitleRow(snapshot: model.snapshot, mode: mode, palette: palette)
             MetricCardsRow(snapshot: model.snapshot, mode: mode, palette: palette)
-            if let fans = model.snapshot?.system?.fans, !fans.isEmpty {
-                FanSpeedRow(fans: fans, palette: palette)
+            if let system = model.snapshot?.system,
+               !system.fans.isEmpty || system.thermal.hasFreshValue || system.cpuTemperature.hasFreshValue {
+                FanSpeedRow(fans: system.fans, thermal: system.thermal, cpuTemperature: system.cpuTemperature, palette: palette)
             }
             if let event = latestOpenAlert {
                 ActiveAlertBanner(event: event, palette: palette, openAlerts: { model.section = .alerts })
@@ -374,7 +375,18 @@ struct OverviewContentView: View {
                 palette: palette,
                 title: "System activity",
                 subtitle: "Last \(model.monitorSettings.historyWindowText.lowercased())",
+                marks: model.sessionMarks,
+                selectedMarkID: model.selectedMarkID,
                 height: mode.isWide ? 120 : 100
+            )
+            SessionMarksBar(
+                marks: model.sessionMarks,
+                selectedMark: model.selectedMark,
+                detail: model.selectedMarkDetail,
+                palette: palette,
+                onAdd: { model.addMark(label: $0) },
+                onSelect: { model.selectMark(id: $0) },
+                onDelete: { model.removeMark(id: $0) }
             )
             // Running applications chiếm trọn chiều cao còn lại để theo dõi
             // trạng thái từng app; chi tiết workload xem ở tab Workloads.

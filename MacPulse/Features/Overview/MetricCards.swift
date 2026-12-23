@@ -245,40 +245,118 @@ enum FanSpeedText {
     }
 }
 
-/// Hàng tốc độ quạt dùng chung mọi layout khi máy có quạt đọc được.
+/// Chuỗi trạng thái nhiệt cho thẻ và dòng gọn. Đây là bậc trạng thái hệ điều
+/// hành (`thermalState`), không phải nhiệt độ °C.
+enum ThermalText {
+    static func value(_ reading: MetricReading<ThermalLevel>) -> String {
+        if reading.hasFreshValue, let level = reading.value {
+            return "Thermal \(level.rawValue)"
+        }
+        return "Thermal Unavailable"
+    }
+
+    static func accessibilityLabel(_ reading: MetricReading<ThermalLevel>) -> String {
+        if reading.hasFreshValue, let level = reading.value {
+            return "Thermal state: \(level.rawValue)"
+        }
+        let reason = reading.unavailableReason?.label ?? "Unavailable"
+        return "Thermal state: \(reason)"
+    }
+
+    /// Đoạn nhiệt CPU cho dòng gọn; `nil` khi không có mẫu tươi để UI ẩn phần này.
+    static func cpuValue(_ reading: MetricReading<Double>?) -> String? {
+        guard let reading, reading.hasFreshValue, let value = reading.value else { return nil }
+        return "CPU \(OverviewFormat.celsius(value))"
+    }
+
+    static func cpuAccessibilityLabel(_ reading: MetricReading<Double>?) -> String? {
+        guard let reading, reading.hasFreshValue, let value = reading.value else { return nil }
+        return "CPU temperature: \(OverviewFormat.celsius(value))"
+    }
+
+    /// Dòng nhiệt riêng cho layout siêu nhỏ (trạng thái + CPU °C), rỗng khi
+    /// không có đoạn nào để hiện.
+    static func compactLine(
+        thermal: MetricReading<ThermalLevel>?,
+        cpuTemperature: MetricReading<Double>?
+    ) -> String {
+        var parts: [String] = []
+        if let thermal {
+            parts.append(value(thermal))
+        }
+        if let cpu = cpuValue(cpuTemperature) {
+            parts.append(cpu)
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Hàng tốc độ quạt dùng chung mọi layout khi máy có quạt đọc được, kèm thẻ
+/// trạng thái nhiệt khi có mẫu. Hàng tự ẩn khi không có quạt và nhiệt không
+/// đọc được.
 /// `compact` là một dòng chữ gọn cho ultra-small; mặc định là thẻ cho từng quạt.
 struct FanSpeedRow: View {
     let fans: [MetricReading<Double>]
+    var thermal: MetricReading<ThermalLevel>?
+    var cpuTemperature: MetricReading<Double>?
     let palette: OverviewPalette
     var compact = false
 
+    private var showsContent: Bool {
+        !fans.isEmpty || thermal?.hasFreshValue == true || cpuTemperature?.hasFreshValue == true
+    }
+
     var body: some View {
-        if compact {
-            compactRow
-        } else {
-            cardsRow
+        if showsContent {
+            if compact {
+                compactRow
+            } else {
+                cardsRow
+            }
         }
     }
 
+    /// Dòng riêng cho quạt và dòng riêng cho nhiệt/CPU ở layout siêu nhỏ,
+    /// tránh cắt mất đoạn CPU °C khi nhồi chung một dòng 280pt.
     private var compactRow: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if !fans.isEmpty {
+                compactLineRow(icon: "fan.fill", text: FanSpeedText.compactLine(fans: fans))
+            }
+            let thermalLine = ThermalText.compactLine(thermal: thermal, cpuTemperature: cpuTemperature)
+            if !thermalLine.isEmpty {
+                compactLineRow(icon: "thermometer.medium", text: thermalLine)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private func compactLineRow(icon: String, text: String) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "fan.fill")
+            Image(systemName: icon)
                 .font(.macPulse(size: 10, weight: .semibold))
                 .foregroundStyle(palette.textSecondary)
                 .accessibilityHidden(true)
-            Text(FanSpeedText.compactLine(fans: fans))
+            Text(text)
                 .font(.macPulse(size: 10.5, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(palette.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            fans.enumerated()
-                .map { FanSpeedText.accessibilityLabel(index: $0.offset, reading: $0.element) }
-                .joined(separator: ". ")
-        )
+    }
+
+    private var accessibilityText: String {
+        var parts = fans.enumerated()
+            .map { FanSpeedText.accessibilityLabel(index: $0.offset, reading: $0.element) }
+        if let thermal {
+            parts.append(ThermalText.accessibilityLabel(thermal))
+        }
+        if let cpu = ThermalText.cpuAccessibilityLabel(cpuTemperature) {
+            parts.append(cpu)
+        }
+        return parts.joined(separator: ". ")
     }
 
     private var cardsRow: some View {
@@ -286,8 +364,71 @@ struct FanSpeedRow: View {
             ForEach(Array(fans.enumerated()), id: \.offset) { index, reading in
                 fanCard(index: index, reading: reading)
             }
+            if let thermal {
+                thermalCard(reading: thermal, cpuTemperature: cpuTemperature)
+            } else if let cpuTemperature, cpuTemperature.hasFreshValue {
+                thermalCard(reading: .unavailable(.notCollected, unit: ThermalStateReader.unit, source: ThermalStateReader.source), cpuTemperature: cpuTemperature)
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func thermalCard(
+        reading: MetricReading<ThermalLevel>,
+        cpuTemperature: MetricReading<Double>?
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Thermal")
+                .font(.macPulse(size: 12, weight: .regular))
+                .foregroundStyle(palette.textSecondary)
+                .lineLimit(1)
+            if reading.hasFreshValue, let level = reading.value {
+                Text(level.rawValue)
+                    .font(.macPulse(size: 20, weight: .bold))
+                    .foregroundStyle(thermalColor(level))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+            } else {
+                Text("Unavailable")
+                    .font(.macPulse(size: 16, weight: .bold))
+                    .foregroundStyle(unavailableColor(reading))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                Text(reading.unavailableReason?.shortLabel ?? "Unavailable")
+                    .font(.macPulse(size: 11, weight: .regular))
+                    .foregroundStyle(palette.textSecondary)
+                    .lineLimit(1)
+            }
+            if let cpu = ThermalText.cpuValue(cpuTemperature) {
+                Text(cpu)
+                    .font(.macPulse(size: 11, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+        }
+        .metricCard(palette: palette, minHeight: 84)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            [ThermalText.accessibilityLabel(reading), ThermalText.cpuAccessibilityLabel(cpuTemperature)]
+                .compactMap { $0 }
+                .joined(separator: ". ")
+        )
+    }
+
+    private func thermalColor(_ level: ThermalLevel) -> Color {
+        switch level {
+        case .nominal:
+            return palette.textPrimary
+        case .fair:
+            return palette.caution
+        case .serious:
+            return palette.warning
+        case .critical:
+            return palette.critical
+        }
     }
 
     @ViewBuilder
@@ -321,7 +462,7 @@ struct FanSpeedRow: View {
         .accessibilityLabel(FanSpeedText.accessibilityLabel(index: index, reading: reading))
     }
 
-    private func unavailableColor(_ reading: MetricReading<Double>) -> Color {
+    private func unavailableColor<Value>(_ reading: MetricReading<Value>) -> Color {
         switch reading.availability {
         case .stale:
             return palette.warning

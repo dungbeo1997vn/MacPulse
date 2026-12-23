@@ -20,6 +20,12 @@ struct HistorySample: Sendable, Equatable, Identifiable {
     let memoryUsedBytes: UInt64?
     let swapUsedBytes: UInt64?
     let workloads: [WorkloadHistoryPoint]
+    /// RPM từng quạt tại mẫu; `nil` từng phần tử khi kênh không đọc tươi.
+    let fanRPMs: [Double?]
+    /// Trạng thái nhiệt hệ thống tại mẫu (bậc trạng thái, không phải °C).
+    let thermalLevel: ThermalLevel?
+    /// Nhiệt độ CPU tại mẫu theo °C.
+    let cpuTemperature: Double?
 
     var id: Int64 { sequence }
 }
@@ -43,6 +49,9 @@ struct SystemHistoryBuffer: Sendable {
         memoryUsedBytes: UInt64? = nil,
         swapUsedBytes: UInt64?,
         workloads: WorkloadSnapshot?,
+        fanRPMs: [Double?] = [],
+        thermalLevel: ThermalLevel? = nil,
+        cpuTemperature: Double? = nil,
         window: Duration,
         maximumGap: Duration,
         maximumPoints: Int = 300
@@ -71,7 +80,10 @@ struct SystemHistoryBuffer: Sendable {
             pressure: pressure,
             memoryUsedBytes: memoryUsedBytes,
             swapUsedBytes: swapUsedBytes,
-            workloads: points
+            workloads: points,
+            fanRPMs: fanRPMs,
+            thermalLevel: thermalLevel,
+            cpuTemperature: cpuTemperature
         )
         nextSequence += 1
         samples.append(sample)

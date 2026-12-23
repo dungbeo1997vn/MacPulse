@@ -49,8 +49,9 @@ struct SmallOverviewView: View {
                 header
                 metrics
                     .padding(.top, 12)
-                if let fans = snapshot?.system?.fans, !fans.isEmpty {
-                    FanSpeedRow(fans: fans, palette: palette)
+                if let system = snapshot?.system,
+                   !system.fans.isEmpty || system.thermal.hasFreshValue || system.cpuTemperature.hasFreshValue {
+                    FanSpeedRow(fans: system.fans, thermal: system.thermal, cpuTemperature: system.cpuTemperature, palette: palette)
                         .padding(.top, 12)
                 }
                 appsCard
@@ -414,8 +415,9 @@ struct UltraSmallOverviewView: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 8)
 
-            if let fans = snapshot?.system?.fans, !fans.isEmpty {
-                FanSpeedRow(fans: fans, palette: palette, compact: true)
+            if let system = snapshot?.system,
+               !system.fans.isEmpty || system.thermal.hasFreshValue || system.cpuTemperature.hasFreshValue {
+                FanSpeedRow(fans: system.fans, thermal: system.thermal, cpuTemperature: system.cpuTemperature, palette: palette, compact: true)
                     .padding(.horizontal, 14)
                     .padding(.top, 8)
             }

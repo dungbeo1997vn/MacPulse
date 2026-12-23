@@ -8,6 +8,13 @@ import IOKit
 struct FanSpeedReader: Sendable {
     static let source = "AppleSMC"
     static let unit = "RPM"
+    static let temperatureUnit = "°C"
+
+    /// Key cảm biến nhiệt CPU trên M1 Pro từ POC 2026-12-23 (`PROGRESS.md`):
+    /// nhóm phản ứng mạnh nhất với tải CPU (+14–15°C sau 45 giây tải).
+    /// Key theo model máy; máy khác không có thì metric unavailable và UI ẩn.
+    static let cpuTemperatureKeys = ["TC10", "TC11", "TC12", "TC13"]
+    static let maximumCPUTemperature: Double = 120
 
     private static let maximumFanCount = 8
     private static let maximumRPM: Double = 20_000
@@ -35,6 +42,36 @@ struct FanSpeedReader: Sendable {
     private struct KeyData {
         let type: UInt32
         let bytes: [UInt8]
+    }
+
+    /// Nhiệt độ CPU theo °C: giá trị lớn nhất trong các key `TC10`–`TC13` đọc
+    /// tươi được và nằm trong khoảng hợp lý. Không đọc được key nào (máy khác
+    /// model) thì `unavailable(.notCollected)` để UI ẩn.
+    func cpuTemperature(at timestamp: Date) -> MetricReading<Double> {
+        let values: [Double] = (try? withConnection { connection in
+            Self.cpuTemperatureKeys.compactMap { key -> Double? in
+                guard let data = try? readKey(connection, key) else { return nil }
+                let value: Double?
+                switch (data.type, data.bytes.count) {
+                case (Self.typeFloat, 4):
+                    value = Self.decodeFloat32LE(data.bytes[...])
+                case (Self.typeFixedPoint, 4):
+                    value = Self.decodeFPE2(data.bytes[...])
+                default:
+                    value = nil
+                }
+                return value
+            }
+        }) ?? []
+        guard let hottest = Self.hottestCPUValue(values) else {
+            return .unavailable(.notCollected, unit: Self.temperatureUnit, source: Self.source)
+        }
+        return .available(hottest, unit: Self.temperatureUnit, source: Self.source, capturedAt: timestamp)
+    }
+
+    /// Lọc giá trị cảm biến hợp lý (hữu hạn, 0…120°C) và lấy lớn nhất.
+    static func hottestCPUValue(_ values: [Double]) -> Double? {
+        values.filter { $0.isFinite && (0...Self.maximumCPUTemperature).contains($0) }.max()
     }
 
     /// RPM từng quạt, thứ tự `F0Ac`, `F1Ac`, …; rỗng khi máy không có quạt.

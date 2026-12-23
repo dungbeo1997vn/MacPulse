@@ -9,6 +9,8 @@ struct SystemActivityChart: View {
     var title: String = "System activity"
     var subtitle: String? = nil
     var eventDate: Date? = nil
+    var marks: [SessionMark] = []
+    var selectedMarkID: SessionMark.ID? = nil
     var height: CGFloat = 110
 
     private var segments: [(segment: Int, points: [HistorySample])] {
@@ -77,6 +79,14 @@ struct SystemActivityChart: View {
                             .foregroundStyle(palette.warning.opacity(0.85))
                             .lineStyle(StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
                     }
+                    ForEach(marks.filter { xDomain.contains($0.date) }) { mark in
+                        RuleMark(x: .value("Mark", mark.date))
+                            .foregroundStyle(mark.id == selectedMarkID ? palette.warning : palette.accent.opacity(0.85))
+                            .lineStyle(StrokeStyle(
+                                lineWidth: mark.id == selectedMarkID ? 1.8 : 1.2,
+                                dash: mark.id == selectedMarkID ? [] : [4, 3]
+                            ))
+                    }
                 }
                 .chartXScale(domain: xDomain)
                 .chartYScale(domain: 0...100)
@@ -131,6 +141,159 @@ struct SystemActivityChart: View {
             return "\(title). No CPU samples yet."
         }
         return "\(title). CPU busy from \(OverviewFormat.percent(first)) to \(OverviewFormat.percent(last)) across \(samples.count) samples."
+    }
+}
+
+/// Thanh mốc phiên dưới biểu đồ: đặt mốc, chọn mốc để xem số liệu quanh
+/// mốc, xoá mốc. Chỉ giữ trong RAM của lượt chạy.
+struct SessionMarksBar: View {
+    let marks: [SessionMark]
+    let selectedMark: SessionMark?
+    let detail: SessionMarkDetail?
+    let palette: OverviewPalette
+    let onAdd: (String) -> Void
+    let onSelect: (SessionMark.ID) -> Void
+    let onDelete: (SessionMark.ID) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("Session marks")
+                    .font(.macPulse(size: 12.5, weight: .semibold))
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Menu {
+                    ForEach(SessionMark.Preset.allCases, id: \.self) { preset in
+                        Button(preset.rawValue) { onAdd(preset.rawValue) }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus.circle")
+                        Text("Add mark")
+                    }
+                    .font(.macPulse(size: 11.5, weight: .semibold))
+                    .foregroundStyle(palette.accent)
+                }
+                .menuStyle(.borderlessButton)
+                .accessibilityLabel("Add session mark")
+            }
+
+            if marks.isEmpty {
+                Text("No marks yet — add one at build start or finish, then select it to inspect readings around that moment.")
+                    .font(.macPulse(size: 11.5, weight: .regular))
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(marks) { mark in
+                            markChip(mark)
+                        }
+                    }
+                }
+            }
+
+            if let selectedMark {
+                detailSection(selectedMark)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.card))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(palette.border, lineWidth: 1)
+        )
+    }
+
+    private func markChip(_ mark: SessionMark) -> some View {
+        let isSelected = mark.id == selectedMark?.id
+        return Button { onSelect(mark.id) } label: {
+            HStack(spacing: 5) {
+                Text(mark.label)
+                    .font(.macPulse(size: 11.5, weight: .semibold))
+                Text(OverviewFormat.time(mark.date))
+                    .font(.macPulse(size: 11, weight: .regular))
+                    .foregroundStyle(palette.textSecondary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(isSelected ? palette.accentSoft : palette.cardMuted))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(isSelected ? palette.warning : palette.border, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(mark.label), \(OverviewFormat.time(mark.date))\(isSelected ? ", selected" : "")")
+    }
+
+    @ViewBuilder
+    private func detailSection(_ mark: SessionMark) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("\(mark.label) · \(OverviewFormat.time(mark.date))")
+                    .font(.macPulse(size: 12, weight: .semibold))
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Button("Delete") { onDelete(mark.id) }
+                    .font(.macPulse(size: 11.5, weight: .semibold))
+                    .foregroundStyle(palette.critical)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Delete mark \(mark.label)")
+            }
+            if let detail {
+                detailRow("Sample", OverviewFormat.time(detail.sampleDate))
+                detailRow("CPU busy", detail.cpuBusy.map { OverviewFormat.percent($0) } ?? "Unavailable")
+                detailRow("Memory pressure", detail.pressure?.rawValue ?? "Unavailable")
+                detailRow("Swap", detail.swapUsedBytes.map { OverviewFormat.swap($0) } ?? "Unavailable")
+                detailRow("Fans", fanText(detail.fanRPMs))
+                detailRow("Thermal", detail.thermalLevel?.rawValue ?? "Unavailable")
+                detailRow("CPU temp", detail.cpuTemperature.map { OverviewFormat.celsius($0) } ?? "Unavailable")
+                detailRow("Top workload", topWorkloadText(detail))
+            } else {
+                Text("No sample near this mark — it falls in a data gap or outside the retained history window.")
+                    .font(.macPulse(size: 11.5, weight: .regular))
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func detailRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(label)
+                .font(.macPulse(size: 11.5, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+                .frame(width: 118, alignment: .leading)
+            Text(value)
+                .font(.macPulse(size: 11.5, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(palette.textPrimary)
+                .lineLimit(1)
+        }
+    }
+
+    private func fanText(_ fans: [Double?]) -> String {
+        guard !fans.isEmpty else { return "Unavailable" }
+        return fans.enumerated().map { index, rpm in
+            // `rpm` ở đây là tốc độ quạt, không phải nhãn tiến trình.
+            rpm.map { "Fan \(index) \(OverviewFormat.rpm($0))" }
+                ?? "Fan \(index) Unavailable"
+        }.joined(separator: " · ")
+    }
+
+    private func topWorkloadText(_ detail: SessionMarkDetail) -> String {
+        guard let title = detail.topWorkloadTitle else { return "Unavailable" }
+        if let cpu = detail.topWorkloadCPUPercent {
+            return "\(title) · \(OverviewFormat.percent(cpu))"
+        }
+        if let footprint = detail.topWorkloadFootprintBytes {
+            return "\(title) · \(OverviewFormat.footprint(footprint))"
+        }
+        return title
     }
 }
 

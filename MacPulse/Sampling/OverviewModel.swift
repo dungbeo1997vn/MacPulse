@@ -27,6 +27,9 @@ final class OverviewModel {
         didSet { persistMonitorSettings() }
     }
     private(set) var historySamples: [HistorySample] = []
+    /// Mốc phiên đặt thủ công trên biểu đồ, giữ trong RAM của lượt chạy.
+    private(set) var sessionMarks: [SessionMark] = []
+    var selectedMarkID: SessionMark.ID?
     /// Đợt đã kích hoạt, mới nhất trước.
     private(set) var alertEvents: [AlertEvent] = []
     private(set) var activeAlertKinds: Set<AlertKind> = []
@@ -56,6 +59,42 @@ final class OverviewModel {
 
     private var refreshInterval: Duration {
         monitorSettings.samplingInterval
+    }
+
+    // MARK: - Mốc phiên
+
+    private static let maximumSessionMarks = 50
+
+    /// Đặt mốc tại mẫu mới nhất (hoặc hiện tại khi chưa có mẫu), chọn mốc vừa
+    /// đặt. Giới hạn cứng 50 mốc để bộ nhớ có chặn.
+    func addMark(label: String, at date: Date? = nil) {
+        let mark = SessionMark(date: date ?? historySamples.last?.date ?? Date(), label: label)
+        sessionMarks.append(mark)
+        sessionMarks.sort { $0.date < $1.date }
+        if sessionMarks.count > Self.maximumSessionMarks {
+            sessionMarks.removeFirst(sessionMarks.count - Self.maximumSessionMarks)
+        }
+        selectedMarkID = mark.id
+    }
+
+    func selectMark(id: SessionMark.ID) {
+        selectedMarkID = selectedMarkID == id ? nil : id
+    }
+
+    func removeMark(id: SessionMark.ID) {
+        sessionMarks.removeAll { $0.id == id }
+        if selectedMarkID == id {
+            selectedMarkID = nil
+        }
+    }
+
+    var selectedMark: SessionMark? {
+        sessionMarks.first { $0.id == selectedMarkID }
+    }
+
+    /// Số liệu quanh mốc đang chọn; `nil` khi mốc rơi vào gap/ngoài cửa sổ giữ.
+    var selectedMarkDetail: SessionMarkDetail? {
+        selectedMark.flatMap { SessionMarkLookup.detail(near: $0.date, in: historySamples) }
     }
 
     /// Nhịp hiệu lực: ở background giãn tối thiểu 10 giây để app thật nhẹ khi không nhìn.
@@ -205,6 +244,9 @@ final class OverviewModel {
             memoryUsedBytes: memoryUsed,
             swapUsedBytes: swap,
             workloads: snapshot?.workloads,
+            fanRPMs: system.fans.map { $0.hasFreshValue ? $0.value : nil },
+            thermalLevel: system.thermal.hasFreshValue ? system.thermal.value : nil,
+            cpuTemperature: system.cpuTemperature.hasFreshValue ? system.cpuTemperature.value : nil,
             window: monitorSettings.historyWindow,
             maximumGap: monitorSettings.alertSettings.maximumSampleGap
         )
@@ -351,7 +393,9 @@ final class OverviewModel {
                 pressure: readings.pressure.markingStale(),
                 memoryUsed: readings.memoryUsed.markingStale(),
                 swapUsed: readings.swapUsed.markingStale(),
-                fans: readings.fans.map { $0.markingStale() }
+                fans: readings.fans.map { $0.markingStale() },
+                thermal: readings.thermal.markingStale(),
+                cpuTemperature: readings.cpuTemperature.markingStale()
             )
         }
 

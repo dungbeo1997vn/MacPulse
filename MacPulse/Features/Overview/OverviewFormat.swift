@@ -54,6 +54,13 @@ enum OverviewFormat {
         return (rounded < 0 ? "-" : "") + digits + grouped + " RPM"
     }
 
+    /// Nhiệt độ CPU, ví dụ "56°C" (làm tròn nguyên như design).
+    static func celsius(_ value: Double) -> String {
+        value.formatted(
+            .number.precision(.fractionLength(0)).locale(formatLocale)
+        ) + "°C"
+    }
+
     /// Swap: giá trị 0 đọc thành công hiển thị "0 MiB" theo design.
     static func swap(_ bytes: UInt64) -> String {
         bytes == 0 ? "0 MiB" : footprint(bytes)

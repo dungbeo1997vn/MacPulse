@@ -7,6 +7,7 @@ actor SystemSampler {
     private var cpu = HostCPUSampler()
     private let memory = SystemMemoryReader()
     private let fanReader = FanSpeedReader()
+    private let thermalReader = ThermalStateReader()
 
     func sample(generation: UUID) throws -> SystemReadings {
         try Task.checkCancellation()
@@ -21,7 +22,9 @@ actor SystemSampler {
             pressure: memory.pressure(),
             memoryUsed: memory.usedBytes(),
             swapUsed: memory.swapUsed(),
-            fans: fanReader.readings(at: capturedAt)
+            fans: fanReader.readings(at: capturedAt),
+            thermal: thermalReader.reading(at: capturedAt),
+            cpuTemperature: fanReader.cpuTemperature(at: capturedAt)
         )
     }
 }

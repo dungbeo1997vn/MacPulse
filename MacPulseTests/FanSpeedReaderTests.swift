@@ -41,6 +41,22 @@ struct FanSpeedReaderTests {
         #expect(FanSpeedText.compactLine(fans: fans) == "Fan 0 Unavailable")
     }
 
+    @Test func hottestCPUValueTakesMaxInRange() {
+        #expect(FanSpeedReader.hottestCPUValue([49.3, 51.2, 50.1, 50.3]) == 51.2)
+        #expect(FanSpeedReader.hottestCPUValue([0, 120]) == 120)
+    }
+
+    @Test func hottestCPUValueRejectsOutOfRangeAndEmpty() {
+        #expect(FanSpeedReader.hottestCPUValue([]) == nil)
+        #expect(FanSpeedReader.hottestCPUValue([.nan, .infinity, -5, 121]) == nil)
+        #expect(FanSpeedReader.hottestCPUValue([.nan, 42.5]) == 42.5)
+    }
+
+    @Test func celsiusFormatRoundsToInteger() {
+        #expect(OverviewFormat.celsius(56.4) == "56°C")
+        #expect(OverviewFormat.celsius(65.9) == "66°C")
+    }
+
     @Test func rpmFormatGroupsThousands() {
         #expect(OverviewFormat.rpm(2_521) == "2,521 RPM")
         #expect(OverviewFormat.rpm(0) == "0 RPM")
