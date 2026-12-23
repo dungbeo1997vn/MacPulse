@@ -1,17 +1,26 @@
 import Darwin
 import Foundation
 
-/// Actor quét tiến trình và dựng workload snapshot.
+/// Kết quả một lượt quét tiến trình dùng chung cho Running applications và Workloads.
+struct ProcessSample: Sendable {
+    let apps: [AppUsage]
+    /// Chỉ có khi lượt quét này tính cả workload snapshot; nil khi chỉ cần app totals.
+    let workloads: WorkloadSnapshot?
+}
+
+/// Actor quét tiến trình và dựng app totals + workload snapshot.
 ///
 /// Một lượt quét:
 /// 1. Đọc metadata tối thiểu của các tiến trình (libproc).
-/// 2. Gán bundle identity của app GUI từ AppKit (không đọc file app).
-/// 3. Phân nhóm bằng `WorkloadAttributor` (mỗi tiến trình một primary group).
-/// 4. Chỉ đọc CPU/footprint (`proc_pid_rusage`) cho các tiến trình đã được gán,
+/// 2. Gắn bundle identity của app GUI từ AppKit (không đọc file app).
+/// 3. Gán mỗi tiến trình về tối đa một app sở hữu (main + helper/con/runtime).
+/// 4. Phân nhóm workload bằng `WorkloadAttributor` khi cần cập nhật Workloads.
+/// 5. Đọc CPU/footprint (`proc_pid_rusage`) cho union các tiến trình cần dùng,
 ///    sau đó xác minh lại danh tính PID để bỏ kết quả không nhất quán.
 ///
 /// Baseline CPU giữ theo `ProcessIdentity` (PID + start time), nên PID reuse
-/// không kế thừa delta cũ.
+/// không kế thừa delta cũ. Khi bỏ qua nhịp workload, baseline của tiến trình
+/// workload-only vẫn được giữ theo identity còn sống để lượt sau có delta.
 actor WorkloadEngine {
     private let treeReader = ProcessTreeReader()
     private let usageReader = ProcessUsageReader()
@@ -31,7 +40,11 @@ actor WorkloadEngine {
         }
     }
 
-    func sample(apps: [RunningAppMetadata], generation: UUID) throws -> WorkloadSnapshot {
+    func sample(
+        apps: [RunningAppMetadata],
+        generation: UUID,
+        includeWorkloads: Bool
+    ) throws -> ProcessSample {
         try Task.checkCancellation()
         if self.generation != generation {
             self.generation = generation
@@ -47,50 +60,61 @@ actor WorkloadEngine {
             uniquingKeysWith: { first, _ in first }
         )
 
-        let attributions = WorkloadAttributor.attribute(
+        let ownership = AppOwnershipResolver.resolve(
             observations: observations,
+            apps: apps,
             currentUserID: getuid()
         )
+        let attributions: [ProcessIdentity: ProcessAttribution] = includeWorkloads
+            ? WorkloadAttributor.attribute(observations: observations, currentUserID: getuid())
+            : [:]
 
-        var includedAttributions: [ProcessIdentity: ProcessAttribution] = [:]
-        var includedObservations: [ProcessIdentity: ProcessObservation] = [:]
-        var readings: [ProcessIdentity: ProcessProcessReadings] = [:]
-        var nextPrevious: [ProcessIdentity: ProcessCPUMath.TickSample] = [:]
-        var nextStartTicks: [ProcessIdentity: UInt64] = [:]
-        let clock = ContinuousClock()
-
-        let identities = attributions.keys.sorted { left, right in
+        var readIdentitySet = Set(ownership.ownerPIDByIdentity.keys)
+        if includeWorkloads {
+            readIdentitySet.formUnion(attributions.keys)
+        }
+        let identities = readIdentitySet.sorted { left, right in
             if left.pid != right.pid { return left.pid < right.pid }
             return left.startTimeMicros < right.startTimeMicros
         }
 
+        let cpuUnavailable: (MetricUnavailableReason) -> MetricReading<Double> = { reason in
+            .unavailable(reason, unit: OverviewEngine.cpuUnit, source: ProcessUsageReader.source)
+        }
+        let footprintUnavailable: (MetricUnavailableReason) -> MetricReading<UInt64> = { reason in
+            .unavailable(reason, unit: "bytes", source: ProcessUsageReader.source)
+        }
+
+        // Giữ baseline của tiến trình workload-only khi lượt này bỏ qua workload.
+        var nextPrevious = previous.filter { observationsByIdentity[$0.key] != nil }
+        var nextStartTicks = rusageStartTicksByIdentity.filter {
+            observationsByIdentity[$0.key] != nil
+        }
+        var readings: [ProcessIdentity: ProcessProcessReadings] = [:]
+        var validatedIdentities = Set<ProcessIdentity>()
+        var sampleStartTicks: [ProcessIdentity: UInt64] = [:]
+        let clock = ContinuousClock()
+
         for identity in identities {
             try Task.checkCancellation()
-            guard let observation = observationsByIdentity[identity],
-                  let attribution = attributions[identity] else { continue }
-
-            let cpuUnavailable: (MetricUnavailableReason) -> MetricReading<Double> = { reason in
-                .unavailable(reason, unit: OverviewEngine.cpuUnit, source: ProcessUsageReader.source)
-            }
-            let footprintUnavailable: (MetricUnavailableReason) -> MetricReading<UInt64> = { reason in
-                .unavailable(reason, unit: "bytes", source: ProcessUsageReader.source)
-            }
+            guard let observation = observationsByIdentity[identity] else { continue }
 
             switch usageReader.read(pid: observation.pid) {
             case .failure(let reason):
                 // Bỏ thành viên đã thoát/đổi instance trong lúc đọc; chỉ giữ
                 // process còn sống nhưng thiếu metric (ví dụ bị từ chối quyền).
                 // Nhánh lỗi hiếm nên giữ kiểm tra BSD trực tiếp tại đây.
-                guard ProcessTreeReader.identity(pid: observation.pid) == identity else { continue }
-                if let recorded = rusageStartTicksByIdentity[identity] {
-                    nextStartTicks[identity] = recorded
+                guard ProcessTreeReader.identity(pid: observation.pid) == identity else {
+                    nextPrevious.removeValue(forKey: identity)
+                    nextStartTicks.removeValue(forKey: identity)
+                    continue
                 }
-                includedAttributions[identity] = attribution
-                includedObservations[identity] = observation
                 readings[identity] = ProcessProcessReadings(
                     cpu: cpuUnavailable(reason),
                     footprint: footprintUnavailable(reason)
                 )
+                nextPrevious.removeValue(forKey: identity)
+                validatedIdentities.insert(identity)
 
             case .success(let sample):
                 // Xác minh cùng instance qua `ri_proc_start_abstime` đã ghi nhận
@@ -99,14 +123,25 @@ actor WorkloadEngine {
                 // trực tiếp (chặn PID reuse giữa scan() và đọc rusage); khi rusage
                 // không trả start ticks thì cũng kiểm tra BSD như cũ.
                 if let startTicks = sample.startTimeTicks {
-                    if let recorded = rusageStartTicksByIdentity[identity] {
-                        guard recorded == startTicks else { continue }
+                    if let recorded = nextStartTicks[identity] {
+                        guard recorded == startTicks else {
+                            nextPrevious.removeValue(forKey: identity)
+                            nextStartTicks.removeValue(forKey: identity)
+                            continue
+                        }
                     } else {
-                        guard ProcessTreeReader.identity(pid: observation.pid) == identity else { continue }
+                        guard ProcessTreeReader.identity(pid: observation.pid) == identity else {
+                            nextPrevious.removeValue(forKey: identity)
+                            continue
+                        }
                     }
                     nextStartTicks[identity] = startTicks
+                    sampleStartTicks[identity] = startTicks
                 } else {
-                    guard ProcessTreeReader.identity(pid: observation.pid) == identity else { continue }
+                    guard ProcessTreeReader.identity(pid: observation.pid) == identity else {
+                        nextPrevious.removeValue(forKey: identity)
+                        continue
+                    }
                 }
 
                 let current = ProcessCPUMath.TickSample(
@@ -134,8 +169,6 @@ actor WorkloadEngine {
                     cpu = cpuUnavailable(.warmingUp)
                 }
 
-                includedAttributions[identity] = attribution
-                includedObservations[identity] = observation
                 readings[identity] = ProcessProcessReadings(
                     cpu: cpu,
                     footprint: .available(
@@ -146,18 +179,74 @@ actor WorkloadEngine {
                     )
                 )
                 nextPrevious[identity] = current
+                validatedIdentities.insert(identity)
             }
         }
 
         previous = nextPrevious
         rusageStartTicksByIdentity = nextStartTicks
         let finishedAt = Date()
-        return WorkloadAggregator.build(
-            attributions: includedAttributions,
-            observations: includedObservations,
+
+        let appRows = makeAppRows(
+            apps: apps,
+            ownership: ownership,
             readings: readings,
+            sampleStartTicks: sampleStartTicks,
             capturedAt: finishedAt
         )
+
+        var workloadSnapshot: WorkloadSnapshot?
+        if includeWorkloads {
+            var includedAttributions: [ProcessIdentity: ProcessAttribution] = [:]
+            var includedObservations: [ProcessIdentity: ProcessObservation] = [:]
+            for (identity, attribution) in attributions
+            where validatedIdentities.contains(identity) {
+                guard let observation = observationsByIdentity[identity],
+                      readings[identity] != nil else { continue }
+                includedAttributions[identity] = attribution
+                includedObservations[identity] = observation
+            }
+            workloadSnapshot = WorkloadAggregator.build(
+                attributions: includedAttributions,
+                observations: includedObservations,
+                readings: readings,
+                capturedAt: finishedAt
+            )
+        }
+
+        return ProcessSample(apps: appRows, workloads: workloadSnapshot)
+    }
+
+    private func makeAppRows(
+        apps: [RunningAppMetadata],
+        ownership: AppOwnershipResolution,
+        readings: [ProcessIdentity: ProcessProcessReadings],
+        sampleStartTicks: [ProcessIdentity: UInt64],
+        capturedAt: Date
+    ) -> [AppUsage] {
+        var memberIdentitiesByAppPID: [Int32: [ProcessIdentity]] = [:]
+        for (identity, ownerPID) in ownership.ownerPIDByIdentity {
+            memberIdentitiesByAppPID[ownerPID, default: []].append(identity)
+        }
+
+        var rows: [AppUsage] = []
+        var seenPIDs = Set<Int32>()
+        for app in apps where seenPIDs.insert(app.pid).inserted {
+            let mainIdentity = ownership.mainIdentityByAppPID[app.pid]
+            let memberIdentities = (memberIdentitiesByAppPID[app.pid] ?? []).sorted {
+                if $0.pid != $1.pid { return $0.pid < $1.pid }
+                return $0.startTimeMicros < $1.startTimeMicros
+            }
+            let memberReadings = memberIdentities.compactMap { readings[$0] }
+            let mainStartTicks = mainIdentity.flatMap { sampleStartTicks[$0] }
+            rows.append(AppUsageAggregator.makeAppUsage(
+                app: app,
+                mainStartTicks: mainStartTicks,
+                members: memberReadings,
+                capturedAt: capturedAt
+            ))
+        }
+        return rows
     }
 
     /// Gắn bundle ID/path của app GUI vào observation tương ứng.
@@ -174,12 +263,8 @@ actor WorkloadEngine {
 
         for index in observations.indices {
             let observation = observations[index]
-            guard let app = appsByPID[observation.pid] else { continue }
-            if let appExecutable = app.executableName,
-               let scannedExecutable = observation.executableName,
-               appExecutable != scannedExecutable {
-                continue
-            }
+            guard let app = appsByPID[observation.pid],
+                  AppOwnershipResolver.matches(app: app, observation: observation) else { continue }
             observations[index].bundleIdentifier = app.bundleIdentifier
             observations[index].bundlePath = app.bundlePath
         }

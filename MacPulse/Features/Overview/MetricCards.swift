@@ -222,6 +222,117 @@ struct MemorySummaryCard: View {
     }
 }
 
+/// Chuỗi quạt cho dòng gọn (ultra-small) và nhãn truy cập.
+enum FanSpeedText {
+    static func value(index: Int, reading: MetricReading<Double>) -> String {
+        if reading.hasFreshValue, let rpm = reading.value {
+            return "Fan \(index) \(OverviewFormat.rpm(rpm))"
+        }
+        return "Fan \(index) Unavailable"
+    }
+
+    static func compactLine(fans: [MetricReading<Double>]) -> String {
+        fans.enumerated().map { value(index: $0.offset, reading: $0.element) }
+            .joined(separator: " · ")
+    }
+
+    static func accessibilityLabel(index: Int, reading: MetricReading<Double>) -> String {
+        if reading.hasFreshValue, let rpm = reading.value {
+            return "Fan \(index): \(OverviewFormat.rpm(rpm))"
+        }
+        let reason = reading.unavailableReason?.label ?? "Unavailable"
+        return "Fan \(index): \(reason)"
+    }
+}
+
+/// Hàng tốc độ quạt dùng chung mọi layout khi máy có quạt đọc được.
+/// `compact` là một dòng chữ gọn cho ultra-small; mặc định là thẻ cho từng quạt.
+struct FanSpeedRow: View {
+    let fans: [MetricReading<Double>]
+    let palette: OverviewPalette
+    var compact = false
+
+    var body: some View {
+        if compact {
+            compactRow
+        } else {
+            cardsRow
+        }
+    }
+
+    private var compactRow: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "fan.fill")
+                .font(.macPulse(size: 10, weight: .semibold))
+                .foregroundStyle(palette.textSecondary)
+                .accessibilityHidden(true)
+            Text(FanSpeedText.compactLine(fans: fans))
+                .font(.macPulse(size: 10.5, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(palette.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            fans.enumerated()
+                .map { FanSpeedText.accessibilityLabel(index: $0.offset, reading: $0.element) }
+                .joined(separator: ". ")
+        )
+    }
+
+    private var cardsRow: some View {
+        HStack(alignment: .top, spacing: 8) {
+            ForEach(Array(fans.enumerated()), id: \.offset) { index, reading in
+                fanCard(index: index, reading: reading)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func fanCard(index: Int, reading: MetricReading<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Fan \(index)")
+                .font(.macPulse(size: 12, weight: .regular))
+                .foregroundStyle(palette.textSecondary)
+                .lineLimit(1)
+            if reading.hasFreshValue, let rpm = reading.value {
+                Text(OverviewFormat.rpm(rpm))
+                    .font(.macPulse(size: 20, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+            } else {
+                Text("Unavailable")
+                    .font(.macPulse(size: 16, weight: .bold))
+                    .foregroundStyle(unavailableColor(reading))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                Text(reading.unavailableReason?.shortLabel ?? "Unavailable")
+                    .font(.macPulse(size: 11, weight: .regular))
+                    .foregroundStyle(palette.textSecondary)
+                    .lineLimit(1)
+            }
+        }
+        .metricCard(palette: palette, minHeight: 84)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(FanSpeedText.accessibilityLabel(index: index, reading: reading))
+    }
+
+    private func unavailableColor(_ reading: MetricReading<Double>) -> Color {
+        switch reading.availability {
+        case .stale:
+            return palette.warning
+        case .unavailable(let reason):
+            return reason == .notCollected ? palette.textSecondary : palette.warning
+        default:
+            return palette.textSecondary
+        }
+    }
+}
+
 private struct MetricCardModifier: ViewModifier {
     let palette: OverviewPalette
     let minHeight: CGFloat

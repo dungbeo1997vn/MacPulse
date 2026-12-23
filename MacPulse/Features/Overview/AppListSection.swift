@@ -8,12 +8,16 @@ enum AppSort: String, CaseIterable, Identifiable {
     var id: Self { self }
 
     func ranksBefore(_ left: AppUsage, _ right: AppUsage) -> Bool {
+        // CPU hiển thị số nguyên nên thứ tự khớp số đã đọc: hai app cùng hiển
+        // thị một mức % thì xếp theo footprint thay vì phần thập phân ẩn.
+        let byCPU = descending(roundedCPU(left.cpu), roundedCPU(right.cpu))
+        let byFootprint = descending(freshValue(left.footprint), freshValue(right.footprint))
         let byMetric: ComparisonResult
         switch self {
         case .footprint:
-            byMetric = descending(freshValue(left.footprint), freshValue(right.footprint))
+            byMetric = byFootprint != .orderedSame ? byFootprint : byCPU
         case .cpu:
-            byMetric = descending(freshValue(left.cpu), freshValue(right.cpu))
+            byMetric = byCPU != .orderedSame ? byCPU : byFootprint
         }
         if byMetric != .orderedSame { return byMetric == .orderedAscending }
         let byName = left.name.localizedStandardCompare(right.name)
@@ -23,6 +27,10 @@ enum AppSort: String, CaseIterable, Identifiable {
 
     private func freshValue<Value>(_ reading: MetricReading<Value>) -> Value? {
         reading.hasFreshValue ? reading.value : nil
+    }
+
+    private func roundedCPU(_ reading: MetricReading<Double>) -> Double? {
+        freshValue(reading)?.rounded()
     }
 
     private func descending<Value: Comparable>(_ left: Value?, _ right: Value?) -> ComparisonResult {
@@ -43,7 +51,6 @@ struct AppListSection: View {
     let mode: OverviewLayoutMode
     let palette: OverviewPalette
     @State private var query = ""
-    @State private var sort: AppSort = .cpu
 
     private var visibleApps: [AppUsage]? {
         let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -53,7 +60,7 @@ struct AppListSection: View {
                 app.secondaryLabel.localizedStandardContains(search) ||
                 String(app.pid).contains(search)
         }
-        return matchingApps.sorted(by: sort.ranksBefore)
+        return matchingApps.sorted(by: model.appSort.ranksBefore)
     }
 
     var body: some View {
@@ -85,7 +92,10 @@ struct AppListSection: View {
                 TextField("Search apps or PID", text: $query)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel("Search apps or PID")
-                Picker("Sort", selection: $sort) {
+                Picker("Sort", selection: Binding(
+                    get: { model.appSort },
+                    set: { model.appSort = $0 }
+                )) {
                     ForEach(AppSort.allCases) { option in
                         Text(option.rawValue).tag(option)
                     }
@@ -383,7 +393,7 @@ struct AppCPUColumnCell: View {
     }
 
     private var helpText: String {
-        return "Main process CPU · \(OverviewFormat.sampleDetails(reading))"
+        return "App total CPU · \(OverviewFormat.sampleDetails(reading))"
     }
 }
 
@@ -412,7 +422,7 @@ struct AppFootprintColumnCell: View {
     }
 
     private var helpText: String {
-        return "Main process footprint · \(OverviewFormat.sampleDetails(reading))"
+        return "App total footprint · \(OverviewFormat.sampleDetails(reading))"
     }
 }
 
@@ -458,7 +468,7 @@ struct AppListFootnote: View {
                 .font(.macPulse(size: 11, weight: .medium))
                 .foregroundStyle(palette.textTertiary)
                 .accessibilityHidden(true)
-            Text("100% CPU = 1 logical core · CPU and footprint of the main process")
+            Text("100% CPU = 1 logical core · Totals include app helpers and child processes")
             .font(.macPulse(size: 11, weight: .medium))
             .foregroundStyle(palette.textTertiary)
             .fixedSize(horizontal: false, vertical: true)

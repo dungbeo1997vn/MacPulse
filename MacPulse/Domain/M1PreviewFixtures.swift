@@ -24,7 +24,11 @@ enum M1PreviewFixtures {
                 totalCPU: .available(46, unit: "%", source: HostCPUSampler.source, capturedAt: now),
                 pressure: .available(.warning, unit: "level", source: SystemMemoryReader.pressureSource, capturedAt: now),
                 memoryUsed: .available(UInt64(28.4 * 1_073_741_824), unit: "bytes", source: SystemMemoryReader.memoryUsedSource, capturedAt: now),
-                swapUsed: .available(0, unit: "bytes", source: SystemMemoryReader.swapSource, capturedAt: now)
+                swapUsed: .available(0, unit: "bytes", source: SystemMemoryReader.swapSource, capturedAt: now),
+                fans: [
+                    .available(2_321, unit: FanSpeedReader.unit, source: FanSpeedReader.source, capturedAt: now),
+                    .available(2_521, unit: FanSpeedReader.unit, source: FanSpeedReader.source, capturedAt: now)
+                ]
             ),
             reference: reference,
             apps: apps,
@@ -45,7 +49,11 @@ enum M1PreviewFixtures {
                 totalCPU: .unavailable(.warmingUp, unit: "%", source: HostCPUSampler.source),
                 pressure: .unavailable(.notCollected, unit: "level", source: SystemMemoryReader.pressureSource),
                 memoryUsed: .unavailable(.warmingUp, unit: "bytes", source: SystemMemoryReader.memoryUsedSource),
-                swapUsed: .available(0, unit: "bytes", source: SystemMemoryReader.swapSource, capturedAt: now)
+                swapUsed: .available(0, unit: "bytes", source: SystemMemoryReader.swapSource, capturedAt: now),
+                fans: [
+                    .unavailable(.notCollected, unit: FanSpeedReader.unit, source: FanSpeedReader.source),
+                    .unavailable(.notCollected, unit: FanSpeedReader.unit, source: FanSpeedReader.source)
+                ]
             ),
             reference: reference,
             apps: apps,

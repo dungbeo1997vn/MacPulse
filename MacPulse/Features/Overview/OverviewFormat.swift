@@ -41,6 +41,19 @@ enum OverviewFormat {
         return footprint(bytes)
     }
 
+    /// Tốc độ quạt, ví dụ "2,321 RPM"; 0 RPM đọc thành công vẫn hiển thị số.
+    static func rpm(_ value: Double) -> String {
+        let rounded = Int(value.rounded())
+        var digits = String(abs(rounded))
+        var grouped = ""
+        while digits.count > 3 {
+            let split = digits.index(digits.endIndex, offsetBy: -3)
+            grouped = "," + digits[split...] + grouped
+            digits = String(digits[..<split])
+        }
+        return (rounded < 0 ? "-" : "") + digits + grouped + " RPM"
+    }
+
     /// Swap: giá trị 0 đọc thành công hiển thị "0 MiB" theo design.
     static func swap(_ bytes: UInt64) -> String {
         bytes == 0 ? "0 MiB" : footprint(bytes)

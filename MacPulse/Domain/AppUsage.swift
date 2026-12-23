@@ -24,7 +24,8 @@ struct RunningAppMetadata: Sendable, Equatable {
 
 /// Một dòng ứng dụng GUI trong Overview.
 ///
-/// CPU và footprint của tiến trình chính.
+/// CPU và footprint là tổng của main process cùng helper/tiến trình con/runtime
+/// đã được gán cho app; `id` vẫn giữ danh tính main process.
 struct AppUsage: Sendable, Equatable, Identifiable {
     let id: AppInstanceID
     let pid: Int32

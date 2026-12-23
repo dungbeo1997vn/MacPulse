@@ -7,6 +7,183 @@
 
 - Người dùng đồng ý kết thúc POC ban đầu. Đã khảo sát tính năng liên quan và thêm đề xuất xem chi tiết đợt tải cao vào kế hoạch. Việc triển khai app và những kiểm chứng sâu hơn nằm ở các mốc tương ứng.
 
+## 2026-12-23 · Kiểm tra mất icon ở build 11 trong Finder
+
+- Ảnh người dùng cho thấy app ở `build/Release/...` hiện icon trắng generic trong Finder. Kiểm tra gói build 11: `AppIcon.icns` hợp lệ (iconutil đọc được iconset), `CFBundleIconName`/`CFBundleIconFile` đúng — icon không mất trong bundle.
+- Nguyên nhân: cache icon của Finder/LaunchServices cho đúng đường dẫn `build/Release` (bản ở đường dẫn này trước khi gắn asset catalog chưa có icon; các bản tạm thời lại nằm ở path khác nên hiện đúng). Đã chạy `lsregister -f -R -trusted` + `touch` bundle; probe `NSWorkspace.icon(forFile:)` sau đó trả về đúng icon MacPulse thật.
+- **Chưa làm:** chưa đối chiếu lại trong Finder sau khi mở lại thư mục Products; nếu vẫn trắng thì relaunch Finder hoặc chuyển app sang đường dẫn mới (`/Applications`) sẽ hết cache cũ.
+
+## 2026-12-23 · Build Release từ source hiện tại (build 11)
+
+- Nâng `CURRENT_PROJECT_VERSION` 10 → 11 cho cả 4 cấu hình. Lệnh: `xcodebuild build -configuration Release -derivedDataPath build/Release` (không có instance MacPulse nào đang chạy khi build) → `** BUILD SUCCEEDED **`.
+- Sản phẩm: `build/Release/Build/Products/Release/MacPulse.app` (5,7 MB; `1.0 (11)`, `LSMinimumSystemVersion=14.0`, icon `AppIcon`, arm64; `codesign --verify --deep --strict` hợp lệ; đủ `AppIcon.icns`/`Assets.car` và tài nguyên hiện có).
+- Source không đổi so với build 10 ngoài số version; chưa chạy lại test lượt này.
+- Đã đóng thêm `build/MacPulse-1.0-11.dmg` (2,4 MB) từ chính bundle build 11 này (không build lại): DMG build 10 trước đó khác bản này ở số build trong gói. DMG 11 đã mount kiểm tra: build 11/minOS 14.0/icon `AppIcon`, ký hợp lệ.
+
+## 2026-12-23 · Đàm phán kích thước buffer RAM với kernel (mọi OS ≥ 14) + DMG build 10
+
+- **Cơ chế:** `vm_statistics64` chỉ thêm trường ở cuối giữa các phiên bản nên các trường RAM ở đầu giữ nguyên vị trí word; kernel ghi đúng số word của phiên bản nó và trả count thật. Đọc RAM nay truyền buffer theo kích thước struct SDK, nhận mọi count trả về đủ tới word 32 (compressor), và nếu kernel mới hơn báo `KERN_INVALID_ARGUMENT` kèm count cần thiết lớn hơn buffer thì cấp lại buffer đúng kích thước đó và gọi lại một lần — không còn phụ thuộc việc SDK build khớp kernel máy người dùng (14.x tới 26.7.3 và mới hơn). Nâng `CURRENT_PROJECT_VERSION` 9 → 10.
+- **Kiểm chứng:** test giải mã đúng với count 33/76/104/200; probe file collector thật trên máy phát triển đọc 30,9 GiB; `xcodebuild test` → `** TEST SUCCEEDED **`; build Release → `** BUILD SUCCEEDED **`; `build/MacPulse-1.0-10.dmg` mount kiểm tra app build 10/minOS 14.0 ký hợp lệ (2,4 MB).
+- **Chưa kiểm chứng runtime thật trên 14 và 26.7.3:** cần cài DMG build 10 lên máy macOS 14 (đã có) và máy 26.7.3 của bạn người dùng để đóng vòng kiểm chứng; các metric còn lại không qua đường count này.
+
+## 2026-12-23 · Sửa đọc RAM trên macOS 14 (count theo phiên bản kernel) + DMG build 9
+
+- **Triệu chứng:** trên máy macOS 14 của người dùng, CPU/pressure/swap/quạt đọc được nhưng RAM đã dùng báo `Permission denied` (ảnh Overview build 8).
+- **Nguyên nhân:** `vm_statistics64_data_t` của SDK mới (macOS 27) có 104 word, kernel macOS 14 chỉ ghi số word của struct bản cũ và trả `count` nhỏ hơn. Code cũ bắt buộc `count` khớp đúng 104 nên loại kết quả, rồi gán nhãn từ `errno` sót lại (Mach không đặt errno) thành Permission denied. Các trường đầu struct (active/inactive/wire/purgeable/speculative/compressor ở word 1/2/3/22/23/32) giữ nguyên vị trí giữa các phiên bản.
+- **Thay đổi:** `SystemMemoryReader.usedBytes()` đọc buffer word thô, chấp nhận mọi `count` trả về đủ tới word 32, giải mã theo vị trí word cố định (`usedBytes(words:returnedCount:pageSize:)`), bỏ suy diễn lý do từ errno cho lời gọi Mach (dùng `kern_return_t`). Thêm test giải mã với count 33 kiểu kernel cũ và count thiếu trường thì nil. Nâng `CURRENT_PROJECT_VERSION` 8 → 9.
+- **Kiểm chứng:** probe dùng đúng file collector thật trên máy phát triển đọc được RAM 30,9 GiB (khớp số liệu trước đây); `xcodebuild test` → `** TEST SUCCEEDED **`; build Release → `** BUILD SUCCEEDED **`; `build/MacPulse-1.0-9.dmg` (2,4 MB) mount kiểm tra app build 9/minOS 14.0, ký hợp lệ.
+- **Chưa kiểm chứng trên macOS 14 thật** — cần người dùng cài DMG build 9 lên máy 14 để xác nhận RAM hiện số; các metric còn lại trên máy đó đã chạy đúng ở build 8.
+
+## 2026-12-23 · Hỗ trợ macOS 14 (deployment target 14.0) + DMG build 8
+
+- **Thay đổi:** đổi `MACOSX_DEPLOYMENT_TARGET` 26.0 → 14.0 ở cả 6 cấu hình trong `project.pbxproj`; không sửa code nguồn vì typecheck với target macOS 14 cho 0 lỗi (không API nào vượt macOS 14, không Liquid Glass). Nâng `CURRENT_PROJECT_VERSION` 7 → 8 cho cả 4 cấu hình. Cập nhật README: yêu cầu macOS 14+, Apple Silicon, ghi rõ macOS 14 chưa kiểm chứng runtime.
+- **Kiểm chứng:** `xcodebuild test` Debug → `** TEST SUCCEEDED **`; build Release → `** BUILD SUCCEEDED **`. Bundle ghi `CFBundleVersion=8`, `LSMinimumSystemVersion=14.0`, Mach-O `minos 14.0`, arm64, codesign hợp lệ. Đóng `build/MacPulse-1.0-8.dmg` (2,4 MB, ký ad-hoc) và mount kiểm tra: app trong DMG đúng build 8/minOS 14.0, ký hợp lệ.
+- **Chưa kiểm chứng runtime trên macOS 14 thật** (máy phát triển chạy macOS 27): hành vi `MenuBarExtra`/Charts và đọc RPM qua AppleSMC trên macOS 14 chưa đo; kênh quạt đọc lỗi vẫn có trạng thái `Unavailable`. Binary vẫn arm64-only nên máy Intel chạy macOS 14 không mở được.
+
+## 2026-12-23 · Đóng gói DMG bộ cài build 7 để gửi người khác
+
+- **Version:** nâng `CURRENT_PROJECT_VERSION` 6 → 7 cho cả 4 cấu hình (bundle `1.0 (7)`) theo quy ước mỗi bản build mới tăng version.
+- **Chữ ký:** máy hiện chỉ có chứng chỉ Apple Development/iPhone Developer (một chứng chỉ đã bị revoke), không có Developer ID Application nên chưa ký phân phối và chưa notarize được. App và DMG ký ad-hoc + hardened runtime như cấu hình hiện có; người nhận sẽ bị Gatekeeper chặn ở lần mở đầu và cần qua bằng chuột phải → Open (hoặc `xattr -dr com.apple.quarantine`).
+- **Đóng gói:** build Release mới vào DerivedData tạm, stage gồm `MacPulse.app` + lối tắt `Applications`, tạo `build/MacPulse-1.0-7.dmg` (2,4 MB, UDZO, ký ad-hoc) bằng `hdiutil create`, ký DMG bằng `codesign -s -`.
+- **Kiểm chứng:** `hdiutil verify` CRC hợp lệ; mount thử thấy `MacPulse.app` + `Applications`, bundle trong DMG ghi `CFBundleVersion=7`, arm64, `codesign --verify --deep --strict` hợp lệ cả app trong DMG lẫn file DMG. Yêu cầu máy nhận: Apple Silicon, macOS 26+.
+- **Chưa làm:** chưa notarize bằng Developer ID (cần chứng chỉ Developer ID Application + tài khoản Apple Developer để gửi `notarytool`); chưa kiểm tra mở app từ DMG trên máy khác.
+
+## 2026-12-23 · Căn thẳng hàng chữ/biểu tượng trên nhãn menu bar + build version 6
+
+- **Nguyên nhân lệch hàng:** ảnh người dùng cho thấy biểu tượng tam giác thấp hơn hàng chữ. Đo bitmap vẽ thử: tâm hàng chữ cao hơn tâm khung 2.5pt (kể cả khi baseline theo công thức capHeight), tâm biểu tượng thấp hơn 0.5pt; thêm vào đó biểu tượng bị ép vào ô vuông 14×14 làm méo tỉ lệ thật (17×15).
+- **Thay đổi:** vẽ biểu tượng theo tỉ lệ thật (cao 13pt) nhích lên 0.5pt, hạ baseline chữ 2.5pt — cả hai về cùng trục giữa khung 22pt (số đo từng biểu tượng: tam giác/circle lệch 0.5pt, octagon 0pt, gộp thành một hiệu chỉnh 0.5pt). Nâng `CURRENT_PROJECT_VERSION` 5 → 6 cho cả 4 cấu hình.
+- **Kiểm chứng:** probe vẽ bitmap xác nhận tâm chữ và tâm biểu tượng cùng về 10.5/22 sau hiệu chỉnh; typecheck + test + build Release đều đạt, sản phẩm `/private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-v6-release/Build/Products/Release/MacPulse.app` (`1.0 (6)`, ký hợp lệ).
+- **Chưa làm:** chưa đối chiếu trực quan nhãn mới trên máy; instance build 5 vẫn đang chạy, cần thoát rồi mở bản v6.
+
+## 2026-12-23 · Menu bar vẽ vào NSImage cố định (đủ CPU/biểu tượng/RAM) + build version 5
+
+- **Nguyên nhân mất biểu tượng ở build 4:** biểu tượng SF Symbol nhúng inline trong `Text` (nội suy) bị macOS bỏ trống khi render nhãn menu bar — ảnh người dùng còn nguyên khoảng trắng giữa `·` và RAM. Các vòng trước cũng xác định: nhiều `Text` con bị gộp mất phần; chỉ cấu trúc ảnh/chữ đơn giản mới render đủ.
+- **Thay đổi:** toàn bộ nhãn được vẽ vào một `NSImage` (template) kích thước cố định suy từ tổng RAM (`MenuBarText.labelWidth`): border bo góc, CPU căn phải trong ô mẫu `100%`, dấu `·`, biểu tượng pressure 14pt cạnh RAM, RAM căn phải trong ô mẫu dài nhất. Nhãn menu bar đưa đúng một `Image(nsImage:)` vào. Nâng `CURRENT_PROJECT_VERSION` 4 → 5 (cả 4 cấu hình) theo quy ước mỗi bản build mới tăng version.
+- **Kiểm chứng:** probe AppKit ngoài app xác nhận baseline vẽ chữ theo công thức `(height − capHeight)/2` nằm trọn trong khung 22pt không bị cắt (hàng chữ 3–14/22). Typecheck không cảnh báo; thêm test `labelWidth` chỉ phụ thuộc tổng RAM; `xcodebuild test` → `** TEST SUCCEEDED **`; build Release → `** BUILD SUCCEEDED **`, sản phẩm `/private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-v5-release/Build/Products/Release/MacPulse.app` (`1.0 (5)`, ký hợp lệ).
+- **Chưa làm:** chưa mở app đối chiếu trực quan nhãn vẽ trên máy. Instance build 4 vẫn đang chạy — cần thoát rồi mở bản v5 để kiểm chứng, phân biệt bằng `CFBundleVersion=5`.
+
+## 2026-12-23 · Menu bar một Text duy nhất (hiện đủ CPU/biểu tượng/RAM) + nâng build version 4
+
+- **Chẩn đoán:** chỉ có một instance MacPulse đang chạy (bản `menubar3-release`) nên không phải trùng instance. Nhãn menu bar nhiều `Text` con (ô CPU, dấu, icon, ô RAM) bị macOS gộp mất phần, chỉ giữ biểu tượng và một số — ảnh người dùng còn nguyên thứ tự đó. Đổi nhãn thành **một `Text` duy nhất** dùng nội suy có biểu tượng inline cạnh RAM (`23% · ⚠ 31.1/32 GiB` dạng mẫu), vẫn trong khung border + chiều rộng cố định theo mẫu dài nhất và `minimumScaleFactor(0.85)` chống cắt chữ. Cấu trúc một-Text là cấu trúc đã hiện đủ số ở các bản trước.
+- **Version:** nâng `CURRENT_PROJECT_VERSION` 3 → 4 cho cả 4 build config theo yêu cầu người dùng (giữ `MARKETING_VERSION = 1.0` → bundle `1.0 (4)`); từ nay mỗi bản build mới nâng build version để phân biệt.
+- **Kiểm chứng:** typecheck nguồn app không cảnh báo, `git diff --check` đạt; `xcodebuild test -configuration Debug` → `** TEST SUCCEEDED **`; `xcodebuild build -configuration Release` → `** BUILD SUCCEEDED **`, sản phẩm `/private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-v4-release/Build/Products/Release/MacPulse.app` (5,7 MB; `CFBundleVersion=4`, `CFBundleShortVersionString=1.0`; codesign hợp lệ).
+- **Chưa làm:** chưa mở app đối chiếu trực quan nhãn mới trên máy. Instance `menubar3-release` (build 3) vẫn đang chạy — cần thoát nó rồi mở bản v4, kiểm tra bằng `CFBundleVersion` trong gói trước khi kết luận.
+
+## 2026-12-23 · Menu bar: đủ CPU + biểu tượng + RAM trong border, sửa đo độ rộng theo font thật
+
+- Ảnh của người dùng cho thấy chỉ còn biểu tượng và số CPU, mất số RAM (ảnh không có border nên nghi là instance bản trước vẫn chạy; máy có thể chạy nhiều instance từ các thư mục build khác nhau, mỗi instance thêm một mục menu bar). Bản này đặt đủ ba phần trong một khung border duy nhất: ô CPU cố định, dấu `·`, biểu tượng pressure cạnh RAM, ô RAM cố định.
+- Nguyên nhân kỹ thuật có thể khiến chữ bị cắt: ô được đo bằng `NSFont.monospacedDigitSystemFont` trong khi `Text` hiển thị bằng font hệ thống mặc định của menu bar — lệch font làm khung thiếu rộng. Sửa: đo bằng `NSFont.systemFont(13)` đúng cỡ chữ đặt tường minh (`.system(size: 13)`) trên từng `Text`, cộng dư địa 6pt, và thêm `minimumScaleFactor(0.85)` để chữ tự co thay vì bị cắt khi thiếu rộng.
+- **Kiểm chứng:** typecheck + test + build Release đều đạt (`** TEST SUCCEEDED **`, `** BUILD SUCCEEDED **`), sản phẩm `/private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-menubar3-release/Build/Products/Release/MacPulse.app` (5,7 MB, ký hợp lệ).
+- **Chưa làm:** chưa mở app đối chiếu trực quan trên máy. Cần thoát mọi instance MacPulse cũ (các thư mục build khác nhau) rồi mở đúng bản `menubar3-release` này để tránh nhầm với mục menu bar của instance cũ.
+
+## 2026-12-23 · Menu bar: biểu tượng pressure cạnh RAM, khung border ô số cố định
+
+- **Thay đổi:** theo ảnh người dùng, biểu tượng cảnh báo pressure chuyển từ đầu nhãn xuống đặt ngay trước số RAM (đây là cảnh báo bộ nhớ). Toàn bộ nhãn menu bar bọc trong border bo góc cố định; CPU và RAM mỗi thứ một ô rộng cố định riêng đo theo mẫu dài nhất (`100%`, và RAM theo tổng RAM thực của máy qua `MenuBarText.ramSlotSample`/`slotWidth`), icon cũng có khung 16pt cố định — số CPU/RAM thay đổi độ dài không còn làm khung xô lệch.
+- **Kiểm chứng:** thêm test mẫu ô RAM và quan hệ độ rộng ô; typecheck nguồn app + `git diff --check` đạt; `xcodebuild test -configuration Debug` → `** TEST SUCCEEDED **`; `xcodebuild build -configuration Release` → `** BUILD SUCCEEDED **`, sản phẩm `/private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-menubar2-release/Build/Products/Release/MacPulse.app` (5,7 MB; icon + codesign hợp lệ).
+- **Chưa làm:** chưa mở app đối chiếu trực quan khung mới trên máy; bề rộng ô đo ở cỡ chữ 13pt như lượt trước.
+
+## 2026-12-23 · Quạt ở mọi layout + menu bar khung số cố định
+
+- **Quạt mọi layout:** gộp hàng quạt thành `FanSpeedRow` dùng chung (`MetricCards.swift`): wide/compact hiện thẻ Fan dưới `MetricCardsRow`, small giữ hai thẻ như trước, ultra-small hiện một dòng gọn `Fan 0 2,321 RPM · Fan 1 2,521 RPM` ngay dưới khối CPU/RAM. Máy không có quạt vẫn ẩn ở mọi layout.
+- **Menu bar mất số:** ảnh của người dùng cho thấy chỉ còn biểu tượng pressure — `Label` trong nhãn `MenuBarExtra` chỉ hiện icon. Đổi lại `HStack` (biểu tượng + `Text`) như bản đầu, và cố định khung chữ theo mẫu dài nhất `100% · 31.1/32 GiB` đo bằng `NSFont` ở 13pt (+16pt dư địa), căn phải, `fixedSize` ngang: item giữ nguyên bề rộng khi số CPU/RAM thay đổi độ dài thay vì nhảy liên tục.
+- **Kiểm chứng:** thêm test `FanSpeedText.compactLine`; typecheck nguồn app + `git diff --check` đạt; `xcodebuild test -configuration Debug` → `** TEST SUCCEEDED **`; `xcodebuild build -configuration Release` → `** BUILD SUCCEEDED **`, sản phẩm `/private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-fanall-release/Build/Products/Release/MacPulse.app` (5,7 MB; icon + codesign hợp lệ). Đo thử độ rộng mẫu dài nhất được 121pt ở 13pt.
+- **Chưa làm:** chưa mở app đối chiếu trực quan menu bar (khung cố định) và dòng quạt ultra-small trên máy; bề rộng khung suy từ cỡ chữ 13pt, máy đặt cỡ chữ menu bar lớn hơn có thể cần tăng dư địa.
+
+## 2026-12-23 · Thêm tốc độ quạt Fan 0/Fan 1 ở layout nhỏ
+
+- **Thay đổi:** thêm `MacPulse/Collectors/FanSpeedReader.swift` đọc RPM từng quạt qua AppleSMC (chỉ đọc, quyền thường): phát hiện số quạt qua `FNum` (dò `F0Ac`… khi thiếu), giải mã `flt `/`fpe2`, kiểm tra khoảng 0–20.000 RPM; mỗi kênh lỗi có `MetricReading` riêng. `SystemReadings.fans` mang dữ liệu theo pipeline hệ thống (kèm marking-stale). Layout `small` hiện hàng hai thẻ Fan 0/Fan 1 cạnh nhau dưới thẻ CPU/Memory khi máy có quạt, format `2,521 RPM` (`OverviewFormat.rpm`), VoiceOver đọc tên từng quạt; máy không quạt ẩn hàng. Ultra-small/wide/compact/menu bar chưa hiển thị quạt.
+- **Bằng chứng trên máy này:** probe biên dịch dùng đúng file collector thật (stub type tối thiểu ngoài app) đọc được 2 kênh, `Fan 0: 0.0 RPM`, `Fan 1: 0.0 RPM` lúc quạt nghỉ — khớp POC Python cũ. Hai lỗi đã sửa trong lúc kiểm chứng: `IOServiceOpen` cần `mach_task_self_` (không phải `kIOMainPortDefault`), và khóa SMC phải ghi thứ tự đảo ngược dạng số nguyên.
+- **Kiểm chứng:** typecheck nguồn app + `git diff --check` đạt; thêm `MacPulseTests/FanSpeedReaderTests.swift` (giải mã float/fpe2, độ dài sai, format RPM) — `xcodebuild test -configuration Debug` → `** TEST SUCCEEDED **`; `xcodebuild build -configuration Release` → `** BUILD SUCCEEDED **`, sản phẩm `/private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-fan-release/Build/Products/Release/MacPulse.app` (5,7 MB; `CFBundleIconName=AppIcon`; ký hợp lệ).
+- **Chưa làm:** chưa mở app đối chiếu trực quan hàng quạt ở layout nhỏ; AppleSMC chưa xác minh trên model/macOS khác M1 Pro này; chưa đưa quạt vào wide/compact/ultra-small/menu bar. Cập nhật `README.md` và `docs/DESIGN_SYSTEM.md` tương ứng.
+
+## 2026-12-23 · Làm gọn menu bar và hiển thị trạng thái bộ nhớ
+
+- Ảnh kiểm tra của người dùng cho thấy số CPU/RAM đã hiện nhưng chấm trạng thái không đọc được. Đổi sang `Label` với một SF Symbol theo memory pressure (Normal, Warning, Critical, hoặc chưa có dữ liệu hiện hành), cạnh hai số gọn như `28% · 31.1/32 GiB`. Tooltip và nhãn VoiceOver ghi đầy đủ tên chỉ số.
+- Popover làm nổi bật dòng `Memory pressure` và ghi giờ mẫu cuối. Menu bar dùng dấu gạch khi mẫu CPU/RAM bị cũ thay vì tiếp tục hiển thị số cũ như số hiện tại. Đã cập nhật test formatter cho trạng thái mẫu cũ.
+- Kiểm chứng: typecheck nguồn app và `git diff --check` đạt. Chưa build lại, chạy test hay đối chiếu giao diện macOS trong lượt này.
+
+## 2026-12-23 · Hiển thị CPU/RAM trên menu bar
+
+- **Thay đổi:** thêm `MenuBarExtra` (kiểu `.window`) trong `MacPulse/App/MacPulseApp.swift`, dùng chung `OverviewModel` với cửa sổ chính. Label gồm chấm màu theo memory pressure + chuỗi `CPU 23% · RAM 18.2/32 GiB` (`MenuBarText` trong `MacPulse/Features/MenuBar/MenuBarViews.swift`); bấm vào mở popover chi tiết (CPU busy + idle/cores, RAM đã dùng/tổng kèm %, memory pressure, swap, thời điểm cập nhật, nút `Open MacPulse`/`Quit MacPulse`). Chưa thêm toggle ẩn/hiện menu bar và chưa đặt `LSUIElement` — app vẫn là app thường có icon Dock.
+- **Sampling:** chuyển `.task` vòng lấy mẫu từ content cửa sổ chính sang label của `MenuBarExtra` để vẫn cập nhật khi cửa sổ đóng; trạng thái background giờ theo `NSApplication.didBecomeActive/didResignActive` ở label (thêm vào handler `scenePhase` của cửa sổ). Vòng system (`refreshSystem`) không còn giãn tối thiểu 10 giây khi background — chạy theo `samplingInterval` (mặc định 2 giây) để menu bar tươi; vòng quét tiến trình (`refreshProcesses`/workload) giữ nguyên nhịp giãn.
+- **Trạng thái số liệu:** mẫu CPU đầu (`warmingUp`) hiện `--%`/`--` thay vì 0 giả; giá trị stale giữ số cũ trên label, popover hiện nhãn lý do; pressure thiếu dữ liệu hiện nhãn ngắn (`Warming up`…).
+- **Kiểm chứng:** thêm `MacPulseTests/MenuBarTextTests.swift` (8 test: format CPU/RAM/%/pressure/label từ snapshot, placeholder khi warming-up/thiếu). `xcodebuild test -configuration Debug` → `** TEST SUCCEEDED **`; `xcodebuild build -configuration Release` → `** BUILD SUCCEEDED **`, sản phẩm `/private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-menubar-release/Build/Products/Release/MacPulse.app` (5,6 MB; `CFBundleIconName=AppIcon`; `codesign --verify --deep --strict` hợp lệ).
+- **Chưa làm:** chưa mở app bản mới kiểm tra trực quan menu bar/popover trên máy (tiến trình cũ vẫn chạy từ `build/Release`, không thay bundle); chưa có toggle tắt menu bar hay tuỳ chọn chỉ hiện icon (tránh vướng notch) — làm khi người dùng yêu cầu.
+
+## 2026-12-23 · Gắn app icon vào asset catalog + build lại Release
+
+- **Thay đổi:** thêm `MacPulse/Assets.xcassets/AppIcon.appiconset` (đủ size macOS 16–1024, sinh từ `MacPulse/Resources/AppIcon-1024.png` bằng `sips`) và đặt `ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon` cho target MacPulse ở cả Debug/Release trong `MacPulse.xcodeproj/project.pbxproj`. Trước lượt này icon chỉ là resource thường, chưa có `CFBundleIconName`/`CFBundleIconFile` nên bundle dùng icon mặc định (đã ghi ở các entry icon trước).
+- **Lệnh:** `xcodebuild build -project MacPulse.xcodeproj -scheme MacPulse -destination 'platform=macOS' -configuration Release -derivedDataPath /private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-release-icon` → `** BUILD SUCCEEDED **`. Build vào DerivedData tạm vì tiến trình MacPulse cũ vẫn đang chạy từ `build/Release/Build/Products/Release/MacPulse.app`, không xoá/thay bundle đó.
+- **Sản phẩm:** `/private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-release-icon/Build/Products/Release/MacPulse.app`.
+- **Kiểm tra gói:** `Info.plist` có `CFBundleIconName=AppIcon`, `CFBundleIconFile=AppIcon`; `Contents/Resources` có `AppIcon.icns` và `Assets.car` (assetutil thấy các rendition `AppIcon`); `codesign --verify --deep --strict` hợp lệ.
+- **Chưa làm:** chưa mở app bản mới kiểm tra trực quan icon trên Finder/Dock; chưa chạy test; chưa notarize/DMG. Bản trong `build/Release` vẫn là bản cũ chưa icon cho tới lượt build/thay bundle tiếp theo sau khi thoát tiến trình cũ.
+
+## 2026-12-22 · Cấu hình Penpot MCP bằng userToken
+
+- **Thay đổi:** bổ sung `userToken` (người dùng cung cấp) vào `url` của MCP server `penpot` trong `~/.config/opencode/opencode.json` (ngoài repo, không commit token). Trước đây URL chỉ là `https://design.penpot.app/mcp/stream` không có token.
+- **Kiểm chứng kết nối:** gọi trực tiếp endpoint bằng JSON-RPC: `initialize` → HTTP 200, `serverInfo=penpot 1.0.0`, `protocolVersion=2024-11-05`; `tools/list` → HTTP 200, đủ 5 tool (`execute_code`, `high_level_overview`, `penpot_api_info`, `export_shape`, `submit_feedback`). Lần gọi đầu bằng User-Agent mặc định của Python bị Cloudflare chặn 403 (error 1010 `browser_signature_banned`) — không liên quan token; đổi User-Agent trình duyệt thì thông.
+- **Chưa có session file:** trong session OpenCode hiện tại, `execute_code` báo `typeof penpot === "undefined"` (chưa plugin nào kết nối) và session này vẫn dùng kết nối MCP cũ trước khi sửa config. Cần khởi động lại OpenCode (session mới) để MCP reconnect với token, đồng thời mở file trong Penpot và kết nối MCP plugin trong UI thì agent mới đọc/sửa được design.
+
+## 2026-12-22 · Build lại Release bản toggle sort, build 3
+
+- **Version:** nâng `CURRENT_PROJECT_VERSION` 2 → 3 cho cả 4 build config; giữ `MARKETING_VERSION = 1.0` → bundle `1.0 (3)`.
+- **Lệnh:** xoá `build/Release` và `xcodebuild build -project MacPulse.xcodeproj -scheme MacPulse -destination 'platform=macOS' -configuration Release -derivedDataPath build/Release` (clean/fresh DerivedData, Xcode 27.2, 27B52) → `** BUILD SUCCEEDED **`.
+- **Sản phẩm:** `build/Release/Build/Products/Release/MacPulse.app` (5,1 MB, arm64, bundle ID `local.macpulse.app`; SHA-256 binary `bb6d945904a95d86c67e14fdd290717bb8b9026cb7fc5a838f1e4c8c95263550`). Gồm toggle sort CPU/Footprint ở entry dưới.
+- **Kiểm tra gói:** `CFBundleShortVersionString=1.0`, `CFBundleVersion=3`; `codesign --verify --deep --strict` hợp lệ (ad-hoc `Sign to Run Locally`, hardened runtime `adhoc,runtime`); `lipo -archs` = `arm64`; đủ resource `InterVariable.ttf`, `Inter-OFL.txt`, `AppIcon-1024.png`, `AppIcon.svg`. Log build không có cảnh báo biên dịch Swift; chỉ có cảnh báo bình thường của `appintentsmetadataprocessor` (không dùng AppIntents).
+- **Chưa làm:** chưa chạy `xcodebuild test`, chưa mở app kiểm tra trực quan toggle; chưa notarize/DMG. Tiến trình MacPulse cũ đã dừng khi thay bundle — mở lại app để dùng bản mới.
+
+## 2026-12-22 · Thêm toggle sort CPU/Footprint ở layout nhỏ
+
+**Trạng thái:** Theo lựa chọn của người dùng sau entry kiểm tra ảnh dưới: lưu tiêu chí sort dùng chung ở `OverviewModel.appSort` (mặc định CPU), Small/Ultra-small có nút toggle `CPU`/`Footprint` ở header danh sách thay cho nhãn tĩnh, wide/compact dùng chung trạng thái qua Picker. CPU tie-break theo giá trị đã làm tròn số nguyên như hiển thị rồi mới tới footprint; sort Footprint tie-break bằng nguyên tắc ngược lại. Thêm test `roundedCPUTieBreaksByFootprint`. Typecheck app + test sources sạch. **Chưa build `xcodebuild`/chạy test/mở app bản mới và chưa rebuild Release** — app đang chạy vẫn là bản build 2 trước thay đổi này.
+
+## 2026-12-22 · Kiểm tra ảnh thứ tự Running applications sau bản sửa tổng app
+
+- **Phản hồi:** ảnh Small sau build 2 cho Device Hub 8% · 346,8 MiB, Zalo 6% · 1,2 GiB, ChatGPT 3% · 1,5 GiB, MacPulse 3% · 41,7 MiB, Xcode 2% · 11,6 GiB; người dùng thấy thứ tự chưa đúng vì Xcode RAM lớn nhất lại ở dưới.
+- **Xác minh bản đang chạy:** tiến trình MacPulse PID 75991 khởi chạy 10:14:04, sau bundle build 10:13:35, `CFBundleVersion=2`, hash khớp bản Release mới → không phải app cũ.
+- **Probe dữ liệu thật:** tổng CPU Xcode chỉ 1,4–5,2%/2 giây trong khi footprint ~11,8 GiB cố định (lldb-rpc-server ~6,2 GiB + SWBBuildService ~3 GiB đang idle); Device Hub ~6%, Zalo ~7%, ChatGPT dao động 0,6–3%. Thứ tự trong ảnh giảm dần đúng theo tổng CPU. `ps` snapshot cũng khớp (Device Hub ~6%, Zalo ~6,8%, Xcode main ~3,2%).
+- **Simulator:** GUI `Simulator.app` không có main process tại thời điểm probe (runtime vẫn chạy headless, CPU workload ~52%) nên không có dòng trong Running applications — màn Workloads mới hiển thị nhóm này.
+- **Nguyên nhân cảm nhận sai:** (1) mặc định sort theo CPU nên app RAM lớn nhưng idle tụt xuống; (2) CPU hiển thị làm tròn số nguyên trong khi sort theo giá trị thô — hai dòng cùng `3%` (ChatGPT/MacPulse) không phân biệt được bằng mắt, tie-break footprint chỉ áp dụng khi CPU thô bằng đúng nhau; (3) Small/Ultra-small không có nút đổi sort sang Footprint như wide/compact. Chưa sửa code lượt này; chờ người dùng chọn hướng (thêm toggle sort ở small/ultra-small, đổi mặc định Footprint, hoặc điểm tổng hợp).
+
+## 2026-12-22 · Build lại Release với bản sửa tổng app, build 2
+
+- **Version:** nâng `CURRENT_PROJECT_VERSION` 1 → 2 cho cả 4 build config trong `project.pbxproj`; giữ `MARKETING_VERSION = 1.0` → bundle `1.0 (2)`.
+- **Lệnh:** `rm -rf build/Release && xcodebuild build -project MacPulse.xcodeproj -scheme MacPulse -destination 'platform=macOS' -configuration Release -derivedDataPath build/Release` (clean/fresh DerivedData, Xcode 27.2, 27B52) → `** BUILD SUCCEEDED **`.
+- **Sản phẩm:** `build/Release/Build/Products/Release/MacPulse.app` (5,1 MB, arm64, bundle ID `local.macpulse.app`, `CFBundleShortVersionString=1.0`, `CFBundleVersion=2`; SHA-256 binary `f86ea440341986159102fb45fd061c4701655e91bc91c21bd36432c8c099d8af`). Gồm bản sửa gộp tổng app + giảm nhịp workload Overview ở entry dưới.
+- **Kiểm tra gói:** `codesign --verify --deep --strict` hợp lệ (ad-hoc `Sign to Run Locally`, hardened runtime flags `adhoc,runtime`), `lipo -archs` = `arm64`, đủ resource `InterVariable.ttf`, `Inter-OFL.txt`, `AppIcon-1024.png`, `AppIcon.svg`. Log build không có cảnh báo biên dịch Swift; chỉ có cảnh báo bình thường của `appintentsmetadataprocessor` (không dùng AppIntents).
+- **Chưa làm:** chưa chạy `xcodebuild test` và chưa mở app bản mới kiểm tra trực quan; chưa notarize/DMG.
+
+## 2026-12-22 · Sửa thứ tự Running applications theo tổng app (hướng 1)
+
+**Trạng thái:** Đã triển khai theo lựa chọn của người dùng: mỗi dòng app cộng main process + helper/tiến trình con/runtime; sort tổng CPU giảm dần, hoà thì footprint; giảm tần suất quét workload ngoài màn Workloads. Typecheck source app + test source sạch; harness tạm dùng chính `WorkloadEngine` mới với dữ liệu thật cho kết quả tổng đúng và quét nhanh hơn. **Chưa build bằng `xcodebuild`, chưa chạy test, chưa mở app bản mới** (app Release đang chạy vẫn là bản trước khi sửa).
+
+### Thay đổi chính
+
+- **Gom app totals:** thêm `AppOwnershipResolver` (main process → executable trong bundle, bundle lồng nhau chọn path dài nhất, CoreSimulator/runtime khi Simulator đang chạy, ancestry dừng ở shell) và `AppUsageAggregator` (cộng CPU/footprint các thành viên; CPU đủ coverage `available`, thiếu một phần `estimated`, thiếu hết giữ reason; footprint tổng ≥2 tiến trình `estimated`, 1 tiến trình `available`). Mỗi tiến trình tối đa thuộc một app.
+- **Một pipeline tiến trình dùng chung:** `WorkloadEngine.sample` trả `ProcessSample` gồm `apps` (tổng app) + `workloads` optional; `OverviewModel` gộp `refreshApps`/`refreshWorkloads` thành `refreshProcesses`. Bỏ actor `OverviewEngine` chỉ đo main process; `OverviewEngine.cpuUnit` giữ làm hằng đơn vị.
+- **Nhịp workload:** chỉ màn Workloads quét theo `effectiveInterval`; Overview/Alerts/Settings tối thiểu 10 giây. Giữ baseline CPU theo identity cho tiến trình workload-only giữa các nhịp bỏ qua, tránh warming-up lặp lại. Ngưỡng stale workload dùng cadence của snapshot gần nhất; đổi màn không reset generation (không mất baseline), chỉ xin workload snapshot ở tick kế.
+- **Sort/UI:** `AppSort.ranksBefore` sort CPU (hoặc footprint) giảm dần rồi tie-break theo metric còn lại, sau đó tên/PID. Đổi tooltip/footnote thành tổng app (`App total CPU/footprint`, `Totals include app helpers and child processes`); cập nhật comment `AppUsage`, README/OPENCODE.
+
+### Kiểm chứng
+
+- `swiftc -typecheck ... -D DEBUG` app sources → exit 0; emit module `MacPulse` `-enable-testing` rồi typecheck toàn bộ `MacPulseTests/*.swift` → exit 0 (gồm test mới `AppOwnershipResolverTests`, `AppUsageAggregatorTests`, `AppSortTests`).
+- Harness tạm ngoài repo chạy `WorkloadEngine` thật 5 tick × 2 giây: Xcode gom 15 tiến trình (gồm lldb-rpc-server/SWBBuildService), footprint 12.632 MiB; ChatGPT 23 tiến trình; Google Chrome 29 tiến trình; Device Hub tách riêng khỏi Xcode (đúng path lồng nhau). `includeWorkloads=false` 11–15 ms/lượt, `includeWorkloads=true` 43–52 ms/lượt (trước đây workload scan chạy mỗi 2 giây).
+- **Chưa làm:** chưa `xcodebuild build`/`test`, chưa mở bản app mới, chưa đo lại CPU/RSS thực tế của app bản mới; chưa rebuild Release.
+
+## 2026-12-22 · Rà phản hồi thứ tự "Running applications"
+
+- **Phản hồi:** đôi lúc thấy app khác lên đầu dù CPU/RAM thua Xcode/Simulator; ảnh chụp Small 380 cho thấy Xcode 15% · 3.6 GiB, MacPulse 6% · 49 MiB, Docker 0% · 246.1 MiB (đúng thứ tự CPU giảm dần).
+- **Rà code:** `AppSort.ranksBefore` (`AppListSection.swift`) giảm dần theo CPU, hoà thì tên rồi PID; cả Small/Ultra-small đều dùng `AppSort.cpu.ranksBefore`; wide/compact mặc định CPU và chỉ đổi sang footprint khi chọn Picker. RAM không phải khoá sort khi đang sort CPU. Công thức CPU/footprint đọc qua `proc_pid_rusage` đã đối chiếu probe C: `ri_user_time/ri_system_time` đúng là Mach ticks (timebase 125/3), nhân `nanosecondsPerTick` cho kết quả khớp `getrusage` (~2,10 s user cho ~2,14 s elapsed).
+- **Probe dữ liệu thật (không điều khiển UI, script tạm ngoài repo):** 20 app GUI regular, 10 nhịp 2 s. Xcode main process dao động mạnh 1,4–13,7% CPU nhưng footprint ~2,76 GiB; MacPulse tự dùng ~6,5–7,1% CPU (quét workload toàn bộ tiến trình mỗi 2 s ngay trên Overview), Device Hub ~5,8–7,1%, OpenCode ~6–7%; nhiều nhịp MacPulse/OpenCode/Device Hub xếp trên Xcode main process. Thứ tự sort luôn khớp giá trị CPU hiển thị, không thấy đảo ngược dữ liệu trong probe.
+- **Nguyên nhân khả dĩ:** (1) Running applications chỉ đo CPU/footprint của **main process** trong cửa sổ ~2 s, không cộng helper/XPC/runtime của Xcode/Simulator; (2) CPU dao động ngắn hạn và làm tròn hiển thị; (3) MacPulse tự tiêu ~7% CPU do quét workload toàn bộ tiến trình mỗi 2 s trên Overview, nên hay chen gần đầu danh sách. Chưa sửa code; chờ chọn hướng (gộp tổng app hay chỉ giảm self-overhead + tie-break footprint/smoothing).
+
+## 2026-12-22 · Build lại Release trên source hiện tại
+
+- **Yêu cầu:** người dùng yêu cầu build lại một bản Release trên source code hiện tại (`HEAD=1122970`, working tree sạch). Đây là phạm vi mở rộng trực tiếp cho lượt này, tương tự lần build Release cục bộ trước; không notarize, không DMG, không phân phối.
+- **Lệnh:** `xcodebuild build -project MacPulse.xcodeproj -scheme MacPulse -destination 'platform=macOS' -configuration Release -derivedDataPath build/Release` (DerivedData mới, tương đương clean build) → `** BUILD SUCCEEDED **` (Xcode 27.2, 27B52; arm64-apple-macos26.0).
+- **Sản phẩm:** `build/Release/Build/Products/Release/MacPulse.app` (5,0 MB, binary arm64 4,1 MB, SHA-256 `d0c7a4c4808b26a95640981a9eaa1713a1f0514e4a75e54a8cf15f708df3b59c`; bundle ID `local.macpulse.app`, version 1.0 (1), deployment target 26.0).
+- **Kiểm tra gói:** `codesign --verify --deep --strict` hợp lệ (ad-hoc `Sign to Run Locally`, hardened runtime flags `adhoc,runtime`); `lipo -archs` = `arm64`; resource có `InterVariable.ttf`, `Inter-OFL.txt`, `AppIcon-1024.png`, `AppIcon.svg`. Log build không có cảnh báo biên dịch Swift; chỉ có cảnh báo bình thường của `appintentsmetadataprocessor` (không dùng AppIntents).
+- **Chưa làm:** chưa mở app, chưa chạy unit test, chưa đo hiệu năng Release. Icon vẫn là resource thường, chưa gắn asset catalog/`CFBundleIconName` nên icon chính thức của bundle vẫn mặc định.
+
 ## 2026-12-21 · Build Release theo yêu cầu người dùng
 
 - Lệnh: `xcodebuild build -project MacPulse.xcodeproj -scheme MacPulse -destination 'platform=macOS' -configuration Release -derivedDataPath /private/var/folders/h6/dl5nty692z57b33hk9h3brjr0000gn/T/opencode/macpulse-release` → `** BUILD SUCCEEDED **`. Sản phẩm: `…/macpulse-release/Build/Products/Release/MacPulse.app` (Mach-O arm64, 4,1 MB binary, bundle 5,0 MB, ký ad-hoc `Sign to Run Locally` + hardened runtime như cấu hình hiện có).

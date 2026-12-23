@@ -1,5 +1,35 @@
 import SwiftUI
 
+/// Nút chuyển tiêu chí sắp xếp Running applications ở layout nhỏ, dùng chung
+/// trạng thái với wide/compact qua `OverviewModel.appSort`.
+struct AppSortToggleButton: View {
+    let model: OverviewModel
+    let palette: OverviewPalette
+
+    var body: some View {
+        Button {
+            model.appSort = model.appSort == .cpu ? .footprint : .cpu
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.macPulse(size: 9, weight: .semibold))
+                Text(model.appSort.rawValue)
+                    .font(.macPulse(size: 11, weight: .medium))
+            }
+            .foregroundStyle(palette.textSecondary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Capsule(style: .continuous).fill(palette.cardMuted))
+            .contentShape(Capsule(style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Sort, currently by \(model.appSort.rawValue)")
+        .accessibilityHint(
+            "Activate to sort by \(model.appSort == .cpu ? AppSort.footprint.rawValue : AppSort.cpu.rawValue)"
+        )
+    }
+}
+
 /// Overview · Small screen 380 × 560 theo Penpot.
 struct SmallOverviewView: View {
     let model: OverviewModel
@@ -10,7 +40,7 @@ struct SmallOverviewView: View {
     private var snapshot: OverviewSnapshot? { model.snapshot }
 
     private var sortedApps: [AppUsage] {
-        (snapshot?.apps ?? []).sorted(by: AppSort.cpu.ranksBefore)
+        (snapshot?.apps ?? []).sorted(by: model.appSort.ranksBefore)
     }
 
     var body: some View {
@@ -19,6 +49,10 @@ struct SmallOverviewView: View {
                 header
                 metrics
                     .padding(.top, 12)
+                if let fans = snapshot?.system?.fans, !fans.isEmpty {
+                    FanSpeedRow(fans: fans, palette: palette)
+                        .padding(.top, 12)
+                }
                 appsCard
                     .padding(.top, 12)
                 if let alert = pressureAlert {
@@ -155,10 +189,7 @@ struct SmallOverviewView: View {
                         .background(Capsule(style: .continuous).fill(palette.cardMuted))
                 }
                 Spacer(minLength: 6)
-                Text("Sorted by CPU")
-                    .font(.macPulse(size: 11, weight: .regular))
-                    .foregroundStyle(palette.textSecondary)
-                    .lineLimit(1)
+                AppSortToggleButton(model: model, palette: palette)
             }
             .padding(.horizontal, 12)
             .padding(.top, 10)
@@ -374,7 +405,7 @@ struct UltraSmallOverviewView: View {
     private var snapshot: OverviewSnapshot? { model.snapshot }
 
     private var sortedApps: [AppUsage] {
-        (snapshot?.apps ?? []).sorted(by: AppSort.cpu.ranksBefore)
+        (snapshot?.apps ?? []).sorted(by: model.appSort.ranksBefore)
     }
 
     var body: some View {
@@ -382,6 +413,12 @@ struct UltraSmallOverviewView: View {
             metrics
                 .padding(.horizontal, 14)
                 .padding(.top, 8)
+
+            if let fans = snapshot?.system?.fans, !fans.isEmpty {
+                FanSpeedRow(fans: fans, palette: palette, compact: true)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 8)
+            }
 
             pressureBanner
                 .padding(.horizontal, 14)
@@ -398,6 +435,8 @@ struct UltraSmallOverviewView: View {
                         .monospacedDigit()
                         .foregroundStyle(palette.textSecondary)
                 }
+                Spacer(minLength: 6)
+                AppSortToggleButton(model: model, palette: palette)
             }
             .padding(.horizontal, 14)
             .padding(.top, 10)

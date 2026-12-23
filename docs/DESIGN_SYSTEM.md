@@ -11,7 +11,7 @@
 | `Prototype · Force Quit menu` | 680 × 704 | Đã dựng menu Force Quit… trên dòng app GUI + alert xác nhận/kết quả |
 | `Overview · Small screen` | 380 × 560 | Đã dựng layout small |
 | `Overview · Ultra-small` | 280 × 256 | Đã dựng layout ultra-small |
-| `App Icon` | 560 × 640 (icon 512 trong board) | Icon app: squircle nền tối `#151B29`, đường pulse `#90B8FF` → đoạn mint `#78E0BA`, hàng cột nhịp mờ. Nguồn trong repo: `MacPulse/Resources/AppIcon.svg` (bản gradient) + `AppIcon-1024.png`. Board Penpot là bản dựng lại bằng shape đặc màu để hiển thị đúng trong Penpot. Chưa gắn vào Xcode asset catalog |
+| `App Icon` | 560 × 640 (icon 512 trong board) | Icon app: squircle nền tối `#151B29`, đường pulse `#90B8FF` → đoạn mint `#78E0BA`, hàng cột nhịp mờ. Nguồn trong repo: `MacPulse/Resources/AppIcon.svg` (bản gradient) + `AppIcon-1024.png`. Board Penpot là bản dựng lại bằng shape đặc màu để hiển thị đúng trong Penpot. Đã gắn vào Xcode tại `MacPulse/Assets.xcassets/AppIcon.appiconset` (build setting `ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon`) |
 
 Các pill `Sample data` / badge `Demo badge` chỉ là dấu hiệu mockup, **không** đưa vào app thật.
 
@@ -23,8 +23,8 @@ Code: `MacPulse/Features/Overview/OverviewLayout.swift`.
 | --- | --- | --- | --- |
 | `wide` | ≥ 920 px | Overview 1240 × 820 | Sidebar 210 px (`#151A25`), nội dung lề 28 px; sidebar có Overview/Workloads/Alerts/Settings |
 | `compact` | 560–919 px | Compact 680 × 704 | Không sidebar; thanh điều hướng ngang + status pill; heading, 2 thẻ metric, bảng Running applications chiếm phần còn lại |
-| `small` | 340–559 px | Small screen 380 × 560 | Không điều hướng; heading Overview + context; 2 thẻ metric; card Running applications (icon, tên/PID, CPU, footprint, sắp xếp mặc định theo CPU, cuộn trong phần còn lại); banner pressure khi warning/critical; footer freshness + `Open full view →` |
-| `ultraSmall` | < 340 px | Ultra-small 280 × 256 | Không điều hướng/chart/bảng nhiều dòng; 2 cột CPU busy / Memory pressure có divider; danh sách Running applications cuộn dọc gọn trong phần còn lại; banner pressure; footer freshness + `Open full view →` |
+| `small` | 340–559 px | Small screen 380 × 560 | Không điều hướng; heading Overview + context; 2 thẻ metric; hàng Fan 0/Fan 1 cạnh nhau khi máy có quạt đọc được qua AppleSMC (P2, kênh lỗi hiện `Unavailable`, máy không quạt thì ẩn hàng); card Running applications (icon, tên/PID, CPU, footprint, sắp xếp mặc định theo CPU với toggle CPU/Footprint ở header card, cuộn trong phần còn lại); banner pressure khi warning/critical; footer freshness + `Open full view →` |
+| `ultraSmall` | < 340 px | Ultra-small 280 × 256 | Không điều hướng/chart/bảng nhiều dòng; 2 cột CPU busy / Memory pressure có divider; một dòng quạt gọn (`Fan 0 … · Fan 1 …`) dưới khối CPU/RAM khi máy có quạt đọc được; danh sách Running applications cuộn dọc gọn trong phần còn lại; banner pressure; footer freshness + `Open full view →` |
 
 - Cửa sổ mặc định: **680 × 704**. Kích thước tối thiểu: **280 × 256**.
 - `Open full view →` mở rộng cửa sổ về **680 × 704** (compact).
@@ -66,7 +66,7 @@ Light mode dùng bộ token suy ra cùng ngữ nghĩa trong `OverviewPalette`; d
 - **Hàng bảng trong card:** nền `cardMuted`, bo góc 6, cao 38 px; cột số liệu căn theo design.
 - **Mục điều hướng:** bo góc 8, cao 42 (sidebar) / 32 (compact), đang chọn dùng nền `accentSoft` + chữ `accent`; chưa chọn dùng `textSecondary`.
 - **Pill trạng thái:** nền `card`, viền `border`, chấm màu theo trạng thái + nhãn + giờ cập nhật; hiển thị khi starting/warming/partial/live.
-- **Top workloads:** đã bỏ khỏi mọi layout theo phản hồi chạy thật. Running applications chiếm phần còn lại ở mọi layout (wide/compact: danh sách đầy đủ; small: card danh sách; ultra-small: danh sách cuộn dọc gọn), sắp xếp mặc định theo CPU và có Force Quit như bản thường. Chi tiết nhóm xem ở tab Workloads.
+- **Top workloads:** đã bỏ khỏi mọi layout theo phản hồi chạy thật. Running applications chiếm phần còn lại ở mọi layout (wide/compact: danh sách đầy đủ; small: card danh sách; ultra-small: danh sách cuộn dọc gọn), sắp xếp mặc định theo CPU (toggle CPU/Footprint dùng chung trạng thái mọi layout, tie-break theo giá trị đã làm tròn như hiển thị) và có Force Quit như bản thường. Chi tiết nhóm xem ở tab Workloads.
 - **CPU busy:** giá trị màu `accent`, caption `<idle>% idle · <cores> logical cores`.
 - **Memory pressure:** giá trị `Normal`/`Warning`/`Critical` theo màu `live`/`warning`/`critical`; caption `<used> of <total> · <swap> swap` (RAM đã dùng từ `host_statistics64` theo công thức App + Wired + Compressor; design mockup ghi `28.4 of 32 GiB`). Small/ultra-small dùng caption tương ứng.
 - **Small/Ultra-small:** thẻ metric và card bo góc 12/10; footer có dot freshness (`live`/`warning`) + `Updated …s ago`, nút `Open full view →` màu `accent`.

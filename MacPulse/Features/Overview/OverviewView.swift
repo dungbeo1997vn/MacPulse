@@ -363,6 +363,9 @@ struct OverviewContentView: View {
         VStack(alignment: .leading, spacing: mode.isWide ? 16 : 12) {
             OverviewTitleRow(snapshot: model.snapshot, mode: mode, palette: palette)
             MetricCardsRow(snapshot: model.snapshot, mode: mode, palette: palette)
+            if let fans = model.snapshot?.system?.fans, !fans.isEmpty {
+                FanSpeedRow(fans: fans, palette: palette)
+            }
             if let event = latestOpenAlert {
                 ActiveAlertBanner(event: event, palette: palette, openAlerts: { model.section = .alerts })
             }

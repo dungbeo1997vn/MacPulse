@@ -292,7 +292,7 @@ enum WorkloadAttributor {
         return nil
     }
 
-    private static let shellNames: Set<String> = [
+    static let shellNames: Set<String> = [
         "zsh", "bash", "sh", "fish", "tcsh", "ksh", "dash", "login", "env",
     ]
 
@@ -324,7 +324,7 @@ enum WorkloadAttributor {
 
     // MARK: - Simulator
 
-    private static let simulatorExecutableNames: Set<String> = [
+    static let simulatorExecutableNames: Set<String> = [
         "com.apple.coresimulator.coresimulatorservice",
         "coresimulatorservice",
         "simulatortrampoline",
@@ -629,7 +629,7 @@ enum WorkloadAttributor {
 
     // MARK: - Tiện ích chuỗi và đường dẫn
 
-    private static func normalizedExecutable(_ observation: ProcessObservation) -> String {
+    static func normalizedExecutable(_ observation: ProcessObservation) -> String {
         let raw = observation.executableName ?? observation.name
         return raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }

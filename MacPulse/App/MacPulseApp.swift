@@ -25,14 +25,29 @@ struct MacPulseApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     model.setBackgrounded(phase != .active)
                 }
-                .task(id: model.samplingGeneration) { [generation = model.samplingGeneration] in
-                    await model.run(generation: generation)
-                }
         }
         .defaultSize(
             width: OverviewLayoutMode.defaultWindowWidth,
             height: OverviewLayoutMode.defaultWindowHeight
         )
         .windowResizability(.contentMinSize)
+
+        // Menu bar luôn hiện khi app chạy; vòng lấy mẫu gắn vào label ở đây
+        // để vẫn cập nhật kể cả khi cửa sổ chính đã đóng.
+        MenuBarExtra {
+            MenuBarContent(model: model)
+        } label: {
+            MenuBarLabel(model: model)
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+                    model.setBackgrounded(true)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    model.setBackgrounded(false)
+                }
+                .task(id: model.samplingGeneration) { [generation = model.samplingGeneration] in
+                    await model.run(generation: generation)
+                }
+        }
+        .menuBarExtraStyle(.window)
     }
 }

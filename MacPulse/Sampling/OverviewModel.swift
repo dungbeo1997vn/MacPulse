@@ -9,15 +9,15 @@ final class OverviewModel {
     private(set) var isSleeping = false
     private(set) var snapshot: OverviewSnapshot?
     var selectedAppID: AppInstanceID?
+    /// Tiêu chí sắp xếp Running applications dùng chung mọi layout; giữ nguyên
+    /// khi resize small ↔ ultra-small ↔ wide/compact. Mặc định CPU theo design.
+    var appSort: AppSort = .cpu
     var section: AppSection = .overview {
         didSet {
-            // Rời Alerts/Settings về Overview/Workloads: khởi động lại vòng mẫu
-            // ngay thay vì chờ hết nhịp thưa 10 giây của workload scan.
-            let wasSlow = oldValue == .alerts || oldValue == .settings
-            let isSlow = isSlowWorkloadSection
-            if wasSlow && !isSlow {
-                samplingGeneration &+= 1
-            }
+            guard oldValue != section else { return }
+            // Không reset generation (tránh mất baseline CPU/warm-up); chỉ xin
+            // workload snapshot mới ở lượt quét kế tiếp.
+            forceNextWorkloadSample = true
         }
     }
     let forceQuit: ForceQuitService
@@ -37,7 +37,6 @@ final class OverviewModel {
     private(set) var isBackgrounded = false
 
     private let systemSampler = SystemSampler()
-    private let engine = OverviewEngine()
     private let workloadEngine = WorkloadEngine()
     private let catalog = RunningApplicationCatalog()
     private let reference = SystemReference.current
@@ -45,6 +44,11 @@ final class OverviewModel {
     private var systemCapturedAt: ContinuousClock.Instant?
     private var appsCapturedAt: ContinuousClock.Instant?
     private var workloadsCapturedAt: ContinuousClock.Instant?
+    /// Nhịp đã dùng khi tạo snapshot workload gần nhất, để ngưỡng stale đổi
+    /// theo cadence thực của snapshot thay vì màn hiện tại.
+    private var workloadsSampleInterval: Duration?
+    /// Đặt lại khi đổi màn để lượt quét kế tiếp lấy workload mới ngay.
+    private var forceNextWorkloadSample = false
     private var historyBuffer = SystemHistoryBuffer()
     private var alertEngine = AlertEngine()
     private var cachedCatalogEntries: [(application: NSRunningApplication, metadata: RunningAppMetadata)] = []
@@ -59,21 +63,20 @@ final class OverviewModel {
         isBackgrounded ? max(refreshInterval, .seconds(10)) : refreshInterval
     }
 
-    private var isSlowWorkloadSection: Bool {
-        section == .alerts || section == .settings
-    }
-
-    /// Nhịp quét workload: ở Alerts/Settings giãn tối thiểu 10 giây vì không
-    /// cần snapshot dày ở hai màn này (vẫn dưới gap CPU tối đa 15 giây).
+    /// Nhịp quét workload: chỉ màn Workloads cần snapshot dày theo nhịp chung;
+    /// Overview/Alerts/Settings giãn tối thiểu 10 giây (vẫn dưới gap CPU tối đa
+    /// 15 giây) để giảm chi phí phân loại toàn bộ tiến trình.
     private var workloadInterval: Duration {
-        isSlowWorkloadSection ? max(effectiveInterval, .seconds(10)) : effectiveInterval
+        section == .workloads ? effectiveInterval : max(effectiveInterval, .seconds(10))
     }
 
     /// Ngưỡng stale riêng cho workloads, suy từ nhịp quét thực của nó. Dùng
     /// chung ngưỡng của nhịp chung (6 giây ở nhịp 2 giây) sẽ khiến workloads
     /// bị đánh dấu stale mỗi chu kỳ 10 giây ở Alerts/Settings.
     private var workloadStaleThreshold: Duration {
-        FreshnessPolicy.staleThreshold(refreshInterval: workloadInterval)
+        FreshnessPolicy.staleThreshold(
+            refreshInterval: workloadsSampleInterval ?? workloadInterval
+        )
     }
 
     /// Đánh dấu cửa sổ không còn ở foreground. Trở lại foreground thì khởi động
@@ -129,10 +132,9 @@ final class OverviewModel {
         guard canPublish(generation) else { return }
         let session = UUID()
         async let system: Void = refreshSystem(generation: generation, session: session)
-        async let apps: Void = refreshApps(generation: generation, session: session)
-        async let workloads: Void = refreshWorkloads(generation: generation, session: session)
+        async let processes: Void = refreshProcesses(generation: generation, session: session)
         async let freshness: Void = monitorFreshness(generation: generation)
-        _ = await (system, apps, workloads, freshness)
+        _ = await (system, processes, freshness)
     }
 
     func setSleeping(_ sleeping: Bool) {
@@ -178,7 +180,10 @@ final class OverviewModel {
             )
             ingestHistory(system: system, instant: finished)
             expireOverdueReadings()
-            guard await waitForNextTick(after: started) else { return }
+            // Vòng system không giãn theo background: menu bar cần số tươi
+            // kể cả khi cửa sổ chính không active; counter hệ thống rẻ.
+            // Phần quét tiến trình nặng vẫn giãn ở refreshProcesses.
+            guard await waitForNextTick(after: started, interval: refreshInterval) else { return }
         }
     }
 
@@ -225,26 +230,52 @@ final class OverviewModel {
         }
     }
 
-    private func refreshApps(generation: UInt64, session: UUID) async {
+    private func refreshProcesses(generation: UInt64, session: UUID) async {
+        var firstTick = true
         while canPublish(generation) {
             let started = clock.now
             let entries = catalogEntries()
             let metadata = entries.map { $0.metadata }
-            guard let sampledApps = try? await engine.sample(apps: metadata, generation: session),
-                  canPublish(generation) else { return }
+            let includeWorkloads: Bool
+            if firstTick || forceNextWorkloadSample || workloadsCapturedAt == nil {
+                includeWorkloads = true
+            } else if let capturedAt = workloadsCapturedAt {
+                includeWorkloads = started - capturedAt >= workloadInterval
+            } else {
+                includeWorkloads = true
+            }
+            firstTick = false
+            if includeWorkloads {
+                forceNextWorkloadSample = false
+            }
+            guard let sample = try? await workloadEngine.sample(
+                apps: metadata,
+                generation: session,
+                includeWorkloads: includeWorkloads
+            ), canPublish(generation) else { return }
 
             // Discard rows whose original AppKit instance exited during the read.
             let livePIDs = Set(entries.lazy.filter { !$0.application.isTerminated }.map { $0.metadata.pid })
-            let apps = sampledApps.filter { livePIDs.contains($0.pid) }
+            let apps = sample.apps.filter { livePIDs.contains($0.pid) }
             let finished = clock.now
             let sampledAt = Date()
             appsCapturedAt = finished
-            snapshot = OverviewSnapshot(
-                system: snapshot?.system, reference: reference, apps: apps,
-                appsSampledAt: sampledAt,
-                workloads: snapshot?.workloads,
-                workloadsSampledAt: snapshot?.workloadsSampledAt
-            )
+            if let workloads = sample.workloads {
+                workloadsCapturedAt = finished
+                workloadsSampleInterval = workloadInterval
+                snapshot = OverviewSnapshot(
+                    system: snapshot?.system, reference: reference, apps: apps,
+                    appsSampledAt: sampledAt,
+                    workloads: workloads, workloadsSampledAt: sampledAt
+                )
+            } else {
+                snapshot = OverviewSnapshot(
+                    system: snapshot?.system, reference: reference, apps: apps,
+                    appsSampledAt: sampledAt,
+                    workloads: snapshot?.workloads,
+                    workloadsSampledAt: snapshot?.workloadsSampledAt
+                )
+            }
             if let selectedAppID, !apps.contains(where: { app in
                 app.id == selectedAppID ||
                     (app.pid == selectedAppID.pid && app.id.startTimeTicks == nil &&
@@ -255,27 +286,6 @@ final class OverviewModel {
             refreshForceQuitEligibility(apps: apps)
             expireOverdueReadings()
             guard await waitForNextTick(after: started) else { return }
-        }
-    }
-
-    private func refreshWorkloads(generation: UInt64, session: UUID) async {
-        while canPublish(generation) {
-            let started = clock.now
-            let entries = catalogEntries()
-            let metadata = entries.map { $0.metadata }
-            guard let workloads = try? await workloadEngine.sample(
-                apps: metadata, generation: session
-            ), canPublish(generation) else { return }
-
-            let finished = clock.now
-            workloadsCapturedAt = finished
-            snapshot = OverviewSnapshot(
-                system: snapshot?.system, reference: reference, apps: snapshot?.apps,
-                appsSampledAt: snapshot?.appsSampledAt,
-                workloads: workloads, workloadsSampledAt: Date()
-            )
-            expireOverdueReadings()
-            guard await waitForNextTick(after: started, interval: workloadInterval) else { return }
         }
     }
 
@@ -340,7 +350,8 @@ final class OverviewModel {
                 sampledAt: readings.sampledAt, totalCPU: readings.totalCPU.markingStale(),
                 pressure: readings.pressure.markingStale(),
                 memoryUsed: readings.memoryUsed.markingStale(),
-                swapUsed: readings.swapUsed.markingStale()
+                swapUsed: readings.swapUsed.markingStale(),
+                fans: readings.fans.map { $0.markingStale() }
             )
         }
 

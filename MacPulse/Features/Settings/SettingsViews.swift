@@ -122,7 +122,7 @@ struct SettingsContentView: View {
                 .font(.macPulse(size: 12.5, weight: .regular))
                 .foregroundStyle(palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Fan speed readout is P2 and is not shown in this build.")
+            Text("Where supported, fan speed appears in the small Overview; fanless and unsupported Macs hide it.")
                 .font(.macPulse(size: 11, weight: .regular))
                 .foregroundStyle(palette.textTertiary)
         }

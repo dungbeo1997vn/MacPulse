@@ -26,6 +26,12 @@ struct SystemMemoryReader: Sendable {
         return .available(pressure, unit: "level", source: Self.pressureSource, capturedAt: Date())
     }
 
+    /// Vị trí (word) của `compressor_page_count` trong `vm_statistics64`:
+    /// các trường đầu giữ nguyên vị trí khi struct được thêm trường ở cuối
+    /// giữa các phiên bản macOS, nên giải mã theo word dùng được cả khi
+    /// kernel cũ trả count nhỏ hơn kích thước struct của SDK mới.
+    static let compressorWordIndex = 32
+
     /// RAM đã dùng theo công thức của Activity Monitor:
     /// App Memory (active + inactive + speculative − purgeable) + Wired + Compressor.
     func usedBytes() -> MetricReading<UInt64> {
@@ -33,19 +39,46 @@ struct SystemMemoryReader: Sendable {
         guard host_page_size(mach_host_self(), &pageSize) == KERN_SUCCESS, pageSize > 0 else {
             return .unavailable(.readFailed, unit: "bytes", source: Self.memoryUsedSource)
         }
-        var stats = vm_statistics64_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
-        let result = withUnsafeMutablePointer(to: &stats) { pointer in
-            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { rebound in
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, rebound, &count)
+        let wordCount = MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size
+        var words = [Int32](repeating: 0, count: wordCount)
+        var count = mach_msg_type_number_t(words.count)
+        var result = words.withUnsafeMutableBufferPointer { buffer in
+            host_statistics64(mach_host_self(), HOST_VM_INFO64, buffer.baseAddress, &count)
+        }
+        if result == KERN_INVALID_ARGUMENT, count > words.count {
+            // Kernel của phiên bản mới hơn cần buffer lớn hơn SDK hiện tại:
+            // nó báo count cần thiết qua tham số ra — cấp lại đúng kích
+            // thước đó rồi gọi lại một lần, không phụ thuộc struct của SDK.
+            words = [Int32](repeating: 0, count: Int(count))
+            result = words.withUnsafeMutableBufferPointer { buffer in
+                host_statistics64(mach_host_self(), HOST_VM_INFO64, buffer.baseAddress, &count)
             }
         }
-        guard result == KERN_SUCCESS,
-              count == mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size),
-              let used = Self.usedBytes(from: stats, pageSize: UInt64(pageSize)) else {
-            return .unavailable(Self.failure(errno), unit: "bytes", source: Self.memoryUsedSource)
+        // Mach trả kern_return_t, không đặt errno — không suy ra lý do từ errno.
+        guard result == KERN_SUCCESS else {
+            let reason: MetricUnavailableReason = result == KERN_INVALID_ARGUMENT ? .invalidResponse : .readFailed
+            return .unavailable(reason, unit: "bytes", source: Self.memoryUsedSource)
+        }
+        guard count > Self.compressorWordIndex,
+              let used = Self.usedBytes(words: words, returnedCount: Int(count), pageSize: UInt64(pageSize)) else {
+            return .unavailable(.invalidResponse, unit: "bytes", source: Self.memoryUsedSource)
         }
         return .available(used, unit: "bytes", source: Self.memoryUsedSource, capturedAt: Date())
+    }
+
+    /// Giải mã các trường RAM từ mảng word thô và tính số byte đã dùng.
+    /// `returnedCount` là số word kernel thật sự ghi (khác nhau theo phiên
+    /// bản macOS); cần đủ tới `compressorWordIndex`.
+    static func usedBytes(words: [Int32], returnedCount: Int, pageSize: UInt64) -> UInt64? {
+        guard returnedCount > Self.compressorWordIndex, words.count > Self.compressorWordIndex else { return nil }
+        var stats = vm_statistics64_data_t()
+        stats.active_count = natural_t(bitPattern: words[1])
+        stats.inactive_count = natural_t(bitPattern: words[2])
+        stats.wire_count = natural_t(bitPattern: words[3])
+        stats.purgeable_count = natural_t(bitPattern: words[22])
+        stats.speculative_count = natural_t(bitPattern: words[23])
+        stats.compressor_page_count = natural_t(bitPattern: words[Self.compressorWordIndex])
+        return usedBytes(from: stats, pageSize: pageSize)
     }
 
     /// Tính số trang đã dùng từ `vm_statistics64_data_t`, bão hoà ở 0 và chống tràn.

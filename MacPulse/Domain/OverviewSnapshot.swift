@@ -26,6 +26,8 @@ struct SystemReadings: Sendable {
     let pressure: MetricReading<MemoryPressure>
     let memoryUsed: MetricReading<UInt64>
     let swapUsed: MetricReading<UInt64>
+    /// RPM từng quạt (`F0Ac`, `F1Ac`, …); rỗng khi máy không có quạt.
+    let fans: [MetricReading<Double>]
 }
 
 struct OverviewSnapshot: Sendable {
